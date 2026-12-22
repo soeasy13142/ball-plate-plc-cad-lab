@@ -218,6 +218,8 @@ def run_probe(host: str, rack: int, slot: int, wincc_soak_s: float) -> dict:
             "pid_error_bits_seen": [list(x) for x in sorted(err_bits_seen)],
             "max_switch_delta_deg": round(max_switch_delta, 4),
             "max_post_switch_step_deg": round(max_step_after, 4),
+            "u_before_tail": [round(v, 4) for v in u_before[-6:]],
+            "u_after_head": [round(v, 4) for v in u_after[:6]],
             "wincc_soak_s": wincc_soak_s,
             "wincc_soak_sensor_writes": soak_writes,
             "wincc_observed_external_cmd_changes": cmd_changes,
