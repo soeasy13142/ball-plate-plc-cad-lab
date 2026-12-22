@@ -1,0 +1,88 @@
+# projects/ball-plate/specs/dimensions.yaml — 双自由度球板平衡系统机械与运动学唯一真源
+# 状态：v1.0.0 已冻结（Phase 0 Probe-B 实测校核通过；质量/惯量将在 Task 6 完整装配成型后二次同步）
+# 坐标系约定：
+#   SolidWorks 3D 右手系：+Y 竖直向上（底座底面 Y_sw = 0），水平面为 (X_sw, Z_sw)
+#   平板/PLC/WinCC 二维系：+x = +X_sw（向右），+y = -Z_sw（向上）
+#   倾角正方向（双轴正增益）：
+#     theta_x > 0 -> 平板 +x 侧下倾（绕 +Z_sw 旋转 -theta_x），加速度 a_x ≈ +(5/7)*g*sin(theta_x) > 0
+#     theta_y > 0 -> 平板 +y(-Z_sw) 侧下倾（绕 +X_sw 旋转 -theta_y），加速度 a_y ≈ +(5/7)*g*sin(theta_y) > 0
+
+schema_version: "1.0.0"
+status: "frozen"
+frozen_date: "2026-12-22"
+
+units:
+  length: "mm"
+  time: "s"
+  speed: "mm/s"
+  angle: "deg"
+  mass: "kg"
+  inertia: "kg*mm^2"
+
+base:
+  width_x_mm: 420.0
+  depth_z_mm: 420.0
+  height_mm: 15.0          # Y_sw in [0.0, 15.0]
+  material: "6061 Alloy"
+
+pillar:
+  outer_diameter_mm: 36.0
+  base_flange_diameter_mm: 68.0
+  base_flange_height_mm: 10.0
+  top_y_mm: 158.0          # 连接下叉架底座
+
+universal_joint:
+  pivot_y_mm: 180.0        # 十字轴旋转中心 (0, 180, 0)
+  pin_diameter_mm: 8.0
+  cross_span_mm: 32.0      # X/Z 双向十字销总长 32 mm（±16 mm）
+  lower_yoke_ear_top_above_pivot_mm: 8.0   # 下叉耳顶端 Y_sw = 188.0 mm
+  upper_yoke_base_y_mm: 204.0              # 上叉架法兰顶面紧贴平板底面 Y = 204.0 mm
+  mechanical_clearance_deg: 18.0
+
+plate:
+  working_size_mm: 400.0   # 内净滚球区 x, y in [-200.0, +200.0]
+  rim_width_mm: 8.0
+  rim_height_mm: 12.0      # 防滚落挡边高出工作面 12 mm（外廓 416 x 416 mm）
+  outer_size_mm: 416.0
+  thickness_mm: 8.0
+  underside_y_mm: 204.0    # 距万向节中心 +24.0 mm
+  top_y_mm: 212.0          # 滚动工作面（严格平面，零凹槽）
+  pivot_to_top_offset_mm: 32.0   # h_p = 212.0 - 180.0
+  max_tilt_deg: 15.0
+  mechanical_clearance_deg: 18.0
+  software_ball_off_limit_mm: 175.0
+  physical_ball_center_limit_mm: 187.5     # 200.0 - 12.5
+  material: "6061 Alloy"
+  measured_mass_kg: 3.45   # Task 6 SolidWorks GetMassProperties 回填校核
+
+ball:
+  diameter_mm: 25.0
+  radius_mm: 12.5
+  material: "AISI 304"
+  density_kg_m3: 8000.0
+  mass_kg: 0.06544985      # Probe-B SolidWorks GetMassProperties 实测值
+  inertia_kg_mm2: 4.090615 # Probe-B 实测 I1=I2=I3 (I/(m*R^2) = 0.400000)
+  rolling_inertia_factor: 0.71428571       # 5/7
+
+linkage:
+  topology: "orthogonal_R_S_S"
+  L_a_mm: 135.0            # 平板下球铰半径（与万向节中心共面 Y_joint = 180.0 mm）
+  r_c_mm: 55.0             # 旋转舵机曲柄有效半径
+  L_rod_mm: 100.0          # 球头拉杆两球心中心距
+  pivot_y_mm: 180.0
+  joint_y_mm: 180.0
+  servo_y_mm: 80.0         # 舵机输出轴高度（距底座顶面 65 mm）
+  servo_x_shaft_mm: [80.0, 80.0, 0.0]      # X 通道舵机轴心，曲柄指向 +X，绕 Z 轴转动
+  servo_y_shaft_mm: [0.0, 80.0, -80.0]     # Y 通道舵机轴心，曲柄指向 -Z (+y)，绕 X 轴转动
+  joint_x_local_mm: [135.0, 0.0, 0.0]      # 相对平板枢轴原点的 X 球铰中心
+  joint_y_local_mm: [0.0, 0.0, -135.0]     # 相对平板枢轴原点的 Y 球铰中心
+  servo_angle_limit_deg: 60.0              # 全包络 [-15,+15]^2 实算 [-39.0, +39.9] deg
+  min_transmission_angle_deg: 45.4         # 961 点全包络校验
+
+cad_mate_drivers:
+  plate_tilt_x: "Plate_Tilt_X"             # 90 deg - theta_x (75..105 deg, 永不过零)
+  plate_tilt_y: "Plate_Tilt_Y"             # 90 deg +/- theta_y (Task 6 世界包围盒锁定极性)
+  ball_on_plate: "Ball_On_Plate"           # 距离配合 12.5 mm（ADAMS 模式下抑制）
+  ball_x_dist: "Ball_X_Dist"               # 250.0 + x_mm (62.5..437.5 mm，恒正)
+  ball_z_dist: "Ball_Z_Dist"               # 250.0 - y_mm (62.5..437.5 mm，恒正)
+  ball_ref_offset_mm: 250.0
