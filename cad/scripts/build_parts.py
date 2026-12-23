@@ -39,9 +39,11 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from sw_common import (
     NULL_DISPATCH,
+    PART_APPEARANCES,
     PART_TPL,
     add_ref_plane_offset,
     add_ref_point_xyz,
+    apply_part_appearance,
     close_all_docs,
     com_get,
     connect_sw,
@@ -78,11 +80,8 @@ def _new_part(sw: Any) -> tuple[Any, str, str, str]:
     return model, front_p, top_p, right_p
 
 
-def _set_color(model: Any, r: float, g: float, b: float, spec: float = 0.5, shine: float = 0.4) -> None:
-    try:
-        model.MaterialPropertyValues = [r, g, b, 0.35, 0.75, spec, shine, 0.0, 0.0]
-    except Exception:
-        pass
+def _set_color(model: Any, part_name: str) -> None:
+    apply_part_appearance(model, part_name)
 
 
 def _extrude(model: Any, depth_m: float, end_cond: int = 0, flip_dir: bool = False, merge: bool = True) -> None:
@@ -237,7 +236,7 @@ def build_all_parts(sw: Any, spec: dict[str, Any], skip_existing: bool = False) 
         add_ref_point_xyz(m, sx_mm[0], sx_mm[1], sx_mm[2], "Pt_ServoX_Shaft")
         add_ref_point_xyz(m, sy_mm[0], sy_mm[1], sy_mm[2], "Pt_ServoY_Shaft")
         m.SetMaterialPropertyName2("", "SOLIDWORKS Materials.sldmat", "6061 Alloy")
-        _set_color(m, 0.18, 0.21, 0.26, spec=0.4, shine=0.35)
+        _set_color(m, "BasePlate")
         results["BasePlate"] = _verify_and_save(
             sw, m, "BasePlate.SLDPRT", (base_w * 1000.0, base_h * 1000.0, base_d * 1000.0)
         )
@@ -262,7 +261,7 @@ def build_all_parts(sw: Any, spec: dict[str, Any], skip_existing: bool = False) 
         sm.InsertSketch(True)
         _extrude(m, pil_top_y - (base_h + pil_flange_h), end_cond=0)
         m.SetMaterialPropertyName2("", "SOLIDWORKS Materials.sldmat", "6061 Alloy")
-        _set_color(m, 0.62, 0.66, 0.72, spec=0.6, shine=0.5)
+        _set_color(m, "CenterPillar")
         results["CenterPillar"] = _verify_and_save(
             sw, m, "CenterPillar.SLDPRT",
             (pil_flange_d * 1000.0, (pil_top_y - base_h) * 1000.0, pil_flange_d * 1000.0),
@@ -299,7 +298,7 @@ def build_all_parts(sw: Any, spec: dict[str, Any], skip_existing: bool = False) 
         _cut_midplane(m, 0.060)
         add_ref_point_xyz(m, 0.0, 0.0, 0.0, "Pt_Pivot")
         m.SetMaterialPropertyName2("", "SOLIDWORKS Materials.sldmat", "AISI 304")
-        _set_color(m, 0.35, 0.42, 0.52, spec=0.6, shine=0.5)
+        _set_color(m, "UJ_LowerYoke")
         results["UJ_LowerYoke"] = _verify_and_save(
             sw, m, "UJ_LowerYoke.SLDPRT", (42.0, (y_pivot_mm - pil_top_y * 1000.0) + uj_lower_ear_top * 1000.0, 36.0)
         )
@@ -327,7 +326,7 @@ def build_all_parts(sw: Any, spec: dict[str, Any], skip_existing: bool = False) 
         _extrude(m, uj_span, end_cond=6)
         add_ref_point_xyz(m, 0.0, 0.0, 0.0, "Pt_Pivot")
         m.SetMaterialPropertyName2("", "SOLIDWORKS Materials.sldmat", "AISI 304")
-        _set_color(m, 0.85, 0.55, 0.15, spec=0.7, shine=0.6)
+        _set_color(m, "UJ_CrossSpider")
         results["UJ_CrossSpider"] = _verify_and_save(
             sw, m, "UJ_CrossSpider.SLDPRT", (uj_span * 1000.0, 12.0, uj_span * 1000.0)
         )
@@ -364,7 +363,7 @@ def build_all_parts(sw: Any, spec: dict[str, Any], skip_existing: bool = False) 
         _cut_midplane(m, 0.060)
         add_ref_point_xyz(m, 0.0, 0.0, 0.0, "Pt_Pivot")
         m.SetMaterialPropertyName2("", "SOLIDWORKS Materials.sldmat", "AISI 304")
-        _set_color(m, 0.35, 0.42, 0.52, spec=0.6, shine=0.5)
+        _set_color(m, "UJ_UpperYoke")
         results["UJ_UpperYoke"] = _verify_and_save(
             sw, m, "UJ_UpperYoke.SLDPRT", (44.0, plate_under_loc_mm + 6.5, 44.0)
         )
@@ -414,7 +413,7 @@ def build_all_parts(sw: Any, spec: dict[str, Any], skip_existing: bool = False) 
         add_ref_point_xyz(m, L_a_mm, 0.0, 0.0, "Pt_JointX")
         add_ref_point_xyz(m, 0.0, 0.0, -L_a_mm, "Pt_JointY")
         m.SetMaterialPropertyName2("", "SOLIDWORKS Materials.sldmat", "6061 Alloy")
-        _set_color(m, 0.74, 0.78, 0.84, spec=0.65, shine=0.55)
+        _set_color(m, "BalancePlate")
         results["BalancePlate"] = _verify_and_save(
             sw, m, "BalancePlate.SLDPRT",
             (plate_outer * 1000.0, (plate_top_loc_mm + rim_h * 1000.0) - 6.2, plate_outer * 1000.0),
@@ -429,7 +428,7 @@ def build_all_parts(sw: Any, spec: dict[str, Any], skip_existing: bool = False) 
         _revolve_sphere(m, front_p, 0.0, 0.0, ball_r, merge=True)
         add_ref_point_xyz(m, 0.0, 0.0, 0.0, "Pt_BallCenter")
         m.SetMaterialPropertyName2("", "SOLIDWORKS Materials.sldmat", "AISI 304")
-        _set_color(m, 0.85, 0.22, 0.18, spec=0.9, shine=0.85)
+        _set_color(m, "SteelBall")
         results["SteelBall"] = _verify_and_save(
             sw, m, "SteelBall.SLDPRT", (ball_d * 1000.0, ball_d * 1000.0, ball_d * 1000.0),
             measure_mass=False,
@@ -463,7 +462,7 @@ def build_all_parts(sw: Any, spec: dict[str, Any], skip_existing: bool = False) 
         _extrude(m, 0.067, end_cond=0)
         add_ref_point_xyz(m, 0.0, 0.0, 0.0, "Pt_Shaft")
         m.SetMaterialPropertyName2("", "SOLIDWORKS Materials.sldmat", "6061 Alloy")
-        _set_color(m, 0.28, 0.31, 0.36, spec=0.45, shine=0.35)
+        _set_color(m, "ServoBracket")
         results["ServoBracket"] = _verify_and_save(
             sw, m, "ServoBracket.SLDPRT", (52.0, 18.0 - foot_y_mm, 46.0)
         )
@@ -488,7 +487,7 @@ def build_all_parts(sw: Any, spec: dict[str, Any], skip_existing: bool = False) 
         _extrude(m, 0.003, end_cond=0)
         add_ref_point_xyz(m, 0.0, 0.0, 0.0, "Pt_Shaft")
         m.SetMaterialPropertyName2("", "SOLIDWORKS Materials.sldmat", "6061 Alloy")
-        _set_color(m, 0.12, 0.14, 0.18, spec=0.5, shine=0.4)
+        _set_color(m, "ServoBody")
         results["ServoBody"] = _verify_and_save(
             sw, m, "ServoBody.SLDPRT", (40.0, 40.0, 41.0)
         )
@@ -515,7 +514,7 @@ def build_all_parts(sw: Any, spec: dict[str, Any], skip_existing: bool = False) 
         add_ref_point_xyz(m, 0.0, 0.0, 0.0, "Pt_Pivot")
         add_ref_point_xyz(m, r_c_mm, 0.0, 0.0, "Pt_CrankTip")
         m.SetMaterialPropertyName2("", "SOLIDWORKS Materials.sldmat", "6061 Alloy")
-        _set_color(m, 0.12, 0.45, 0.78, spec=0.65, shine=0.55)
+        _set_color(m, "ServoCrank")
         results["ServoCrank"] = _verify_and_save(
             sw, m, "ServoCrank.SLDPRT", (r_c_mm + 18.0, 14.0, 8.2)
         )
@@ -538,7 +537,7 @@ def build_all_parts(sw: Any, spec: dict[str, Any], skip_existing: bool = False) 
         add_ref_point_xyz(m, 0.0, 0.0, 0.0, "Pt_RodBot")
         add_ref_point_xyz(m, 0.0, L_rod_mm, 0.0, "Pt_RodTop")
         m.SetMaterialPropertyName2("", "SOLIDWORKS Materials.sldmat", "AISI 304")
-        _set_color(m, 0.82, 0.84, 0.88, spec=0.8, shine=0.7)
+        _set_color(m, "TieRod")
         results["TieRod"] = _verify_and_save(
             sw, m, "TieRod.SLDPRT", (11.0, L_rod_mm + 11.0, 11.0)
         )
@@ -587,10 +586,45 @@ def _sync_mass_to_specs(results: dict[str, Any]) -> None:
     SPECS_PATH.write_text(raw, encoding="utf-8")
 
 
+def update_all_part_colors(sw: Any) -> dict[str, Any]:
+    """Update MaterialPropertyValues in-place on all 11 existing .SLDPRT files without altering geometry."""
+    results: dict[str, Any] = {}
+    for name in PART_APPEARANCES:
+        part_path = MODELS_DIR / f"{name}.SLDPRT"
+        if not part_path.exists():
+            raise FileNotFoundError(f"Missing part: {part_path}")
+        doc = sw.OpenDoc(str(part_path), 1)
+        if doc is None:
+            raise RuntimeError(f"Failed to open {part_path}")
+        title = str(com_get(doc, "GetTitle"))
+        try:
+            sw.ActivateDoc(title)
+            mpv = apply_part_appearance(doc, name)
+            doc.GraphicsRedraw2()
+            mass_props = get_mass_properties(doc) if name in ("BalancePlate", "SteelBall") else None
+            err = save_silent(doc, str(part_path))
+            if err != 0:
+                raise RuntimeError(f"{name}.SLDPRT: SaveAs3 returned error {err}")
+            results[name] = {
+                "file": f"{name}.SLDPRT",
+                "material_property_values": [round(v, 4) for v in mpv],
+                "mass_properties": mass_props,
+            }
+            print(f"[build_parts] COLOR OK {name}.SLDPRT -> rgb={mpv[:3]} transp={mpv[7]:.2f}", file=sys.stderr, flush=True)
+        finally:
+            sw.CloseDoc(title)
+    return results
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-sync-specs", action="store_true")
     ap.add_argument("--skip-existing", action="store_true")
+    ap.add_argument(
+        "--update-colors-only",
+        action="store_true",
+        help="Apply PART_APPEARANCES in-place to existing .SLDPRT files without modifying geometry",
+    )
     args = ap.parse_args()
 
     spec = yaml.safe_load(SPECS_PATH.read_text(encoding="utf-8"))
@@ -599,9 +633,12 @@ def main() -> None:
     try:
         close_all_docs(sw)
         sw_rev = str(com_get(sw, "RevisionNumber"))
-        results = build_all_parts(sw, spec, skip_existing=args.skip_existing)
-        if not args.no_sync_specs:
-            _sync_mass_to_specs(results)
+        if args.update_colors_only:
+            results = update_all_part_colors(sw)
+        else:
+            results = build_all_parts(sw, spec, skip_existing=args.skip_existing)
+            if not args.no_sync_specs:
+                _sync_mass_to_specs(results)
         out = {
             "sw_revision": sw_rev,
             "models_dir": str(MODELS_DIR),

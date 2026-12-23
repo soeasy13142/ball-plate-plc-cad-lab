@@ -23,6 +23,23 @@ ASM_TPL = r"C:\ProgramData\SOLIDWORKS\SOLIDWORKS 2026\templates\gb_assembly.asmd
 CMOTION_DLL = r"C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\cmotionsw.dll"
 NULL_DISPATCH = win32com.client.VARIANT(pythoncom.VT_DISPATCH, None)
 
+# Authoritative opaque high-contrast engineering appearance palette shared by
+# SolidWorks 2026 (.SLDPRT) and WebGL PBR exports (.glb).
+# Format: part_stem -> (r, g, b, ambient, diffuse, specularity, shininess, transparency, emission)
+PART_APPEARANCES: dict[str, tuple[float, float, float, float, float, float, float, float, float]] = {
+    "BasePlate":      (0.20, 0.23, 0.28, 0.40, 0.78, 0.35, 0.35, 0.0, 0.0),
+    "CenterPillar":   (0.64, 0.68, 0.74, 0.42, 0.80, 0.55, 0.45, 0.0, 0.0),
+    "UJ_LowerYoke":   (0.36, 0.43, 0.54, 0.40, 0.78, 0.55, 0.45, 0.0, 0.0),
+    "UJ_CrossSpider": (0.86, 0.58, 0.18, 0.45, 0.82, 0.65, 0.55, 0.0, 0.0),
+    "UJ_UpperYoke":   (0.36, 0.43, 0.54, 0.40, 0.78, 0.55, 0.45, 0.0, 0.0),
+    "BalancePlate":   (0.84, 0.87, 0.90, 0.50, 0.88, 0.28, 0.30, 0.0, 0.0),
+    "SteelBall":      (0.92, 0.14, 0.12, 0.45, 0.92, 0.85, 0.75, 0.0, 0.05),
+    "ServoBracket":   (0.28, 0.32, 0.38, 0.40, 0.75, 0.40, 0.35, 0.0, 0.0),
+    "ServoBody":      (0.14, 0.16, 0.21, 0.38, 0.72, 0.35, 0.30, 0.0, 0.0),
+    "ServoCrank":     (0.12, 0.48, 0.84, 0.45, 0.85, 0.60, 0.50, 0.0, 0.0),
+    "TieRod":         (0.80, 0.83, 0.88, 0.45, 0.82, 0.75, 0.65, 0.0, 0.0),
+}
+
 # Common swMateType_e constants
 MATE_COINCIDENT = 0
 MATE_CONCENTRIC = 1
@@ -242,6 +259,57 @@ def save_silent(model: Any, path: str) -> int:
     """Save model silently via SaveAs3(path, 0, 1); returns 0 on success."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     return int(model.SaveAs3(os.path.abspath(path), 0, 1))
+
+
+def set_model_appearance(
+    model: Any,
+    r: float,
+    g: float,
+    b: float,
+    ambient: float = 0.45,
+    diffuse: float = 0.82,
+    spec: float = 0.5,
+    shine: float = 0.4,
+    transparency: float = 0.0,
+    emission: float = 0.0,
+) -> tuple[float, ...]:
+    """Assign SolidWorks IModelDoc2.MaterialPropertyValues via explicit VT_ARRAY|VT_R8.
+
+    In x64 pywin32, assigning a raw Python list marshals as SAFEARRAY(VARIANT) (24 B/elem),
+    which SolidWorks misreads as double[9] (collapsing R=0, B=0 and leaking B into Transparency).
+    Wrapping with VARIANT(VT_ARRAY | VT_R8, ...) passes a true SAFEARRAY(double) and is verified
+    by readback immediately.
+    """
+    desired = [
+        float(r), float(g), float(b),
+        float(ambient), float(diffuse), float(spec),
+        float(shine), float(transparency), float(emission),
+    ]
+    model.MaterialPropertyValues = win32com.client.VARIANT(
+        pythoncom.VT_ARRAY | pythoncom.VT_R8, desired
+    )
+    actual = tuple(float(v) for v in com_get(model, "MaterialPropertyValues"))
+    if len(actual) != 9:
+        raise RuntimeError(f"MaterialPropertyValues readback invalid length: {actual}")
+    # SolidWorks quantizes RGB channels to 8-bit (1/255 ~= 0.004)
+    for idx, tol in ((0, 0.01), (1, 0.01), (2, 0.01), (7, 0.01)):
+        if abs(actual[idx] - desired[idx]) > tol:
+            raise RuntimeError(
+                f"MaterialPropertyValues mismatch at idx {idx}: got {actual[idx]:.4f}, expected {desired[idx]:.4f} (full={actual})"
+            )
+    return actual
+
+
+def apply_part_appearance(model: Any, part_name: str) -> tuple[float, ...]:
+    """Apply the canonical PART_APPEARANCES entry for part_name."""
+    if part_name not in PART_APPEARANCES:
+        raise KeyError(f"Unknown part appearance key: {part_name}")
+    r, g, b, amb, diff, spec, shine, transp, emis = PART_APPEARANCES[part_name]
+    return set_model_appearance(
+        model, r, g, b,
+        ambient=amb, diffuse=diff, spec=spec, shine=shine,
+        transparency=transp, emission=emis,
+    )
 
 
 def get_mass_properties(model: Any) -> dict[str, float]:

@@ -25,23 +25,29 @@ EXPORTS_DIR = SUBPROJECT_ROOT / "cad" / "exports"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from sw_common import close_all_docs, com_get, connect_sw, save_silent
+from sw_common import PART_APPEARANCES, close_all_docs, com_get, connect_sw, save_silent
 
 # Part list: (RGBA, metallic, roughness, exact part-local bbox_min_mm from build_parts.py)
+# RGB channels are derived directly from sw_common.PART_APPEARANCES so SolidWorks and WebGL match.
 # Shifting each STL so pos.min(axis=0) == bbox_min_mm/1000 guarantees exact part-origin
 # alignment even when SolidWorks STL export translates geometry into the positive octant.
+def _rgba(part_name: str) -> list[float]:
+    r, g, b = PART_APPEARANCES[part_name][:3]
+    return [r, g, b, 1.0]
+
+
 PART_MATERIALS: dict[str, tuple[list[float], float, float, tuple[float, float, float]]] = {
-    "BasePlate": ([0.18, 0.21, 0.26, 1.0], 0.45, 0.55, (-210.0, 0.0, -210.0)),
-    "CenterPillar": ([0.62, 0.66, 0.72, 1.0], 0.75, 0.30, (-34.0, 15.0, -34.0)),
-    "UJ_LowerYoke": ([0.35, 0.42, 0.52, 1.0], 0.75, 0.32, (-21.0, -22.0, -18.0)),
-    "UJ_CrossSpider": ([0.85, 0.55, 0.15, 1.0], 0.85, 0.25, (-16.0, -6.0, -16.0)),
-    "UJ_UpperYoke": ([0.35, 0.42, 0.52, 1.0], 0.75, 0.32, (-22.0, -6.5, -22.0)),
-    "BalancePlate": ([0.74, 0.78, 0.84, 1.0], 0.65, 0.35, (-208.0, 6.2, -208.0)),
-    "SteelBall": ([0.88, 0.22, 0.18, 1.0], 0.85, 0.18, (-12.5, -12.5, -12.5)),
-    "ServoBracket": ([0.28, 0.31, 0.36, 1.0], 0.50, 0.50, (-26.0, -65.0, -62.0)),
-    "ServoBody": ([0.12, 0.14, 0.18, 1.0], 0.35, 0.60, (-20.0, -20.0, -56.0)),
-    "ServoCrank": ([0.14, 0.48, 0.82, 1.0], 0.65, 0.32, (-10.0, -7.0, -14.0)),
-    "TieRod": ([0.82, 0.84, 0.88, 1.0], 0.85, 0.22, (-5.5, -5.5, -5.5)),
+    "BasePlate": (_rgba("BasePlate"), 0.45, 0.55, (-210.0, 0.0, -210.0)),
+    "CenterPillar": (_rgba("CenterPillar"), 0.75, 0.30, (-34.0, 15.0, -34.0)),
+    "UJ_LowerYoke": (_rgba("UJ_LowerYoke"), 0.75, 0.32, (-21.0, -22.0, -18.0)),
+    "UJ_CrossSpider": (_rgba("UJ_CrossSpider"), 0.85, 0.25, (-16.0, -6.0, -16.0)),
+    "UJ_UpperYoke": (_rgba("UJ_UpperYoke"), 0.75, 0.32, (-22.0, -6.5, -22.0)),
+    "BalancePlate": (_rgba("BalancePlate"), 0.45, 0.45, (-208.0, 6.2, -208.0)),
+    "SteelBall": (_rgba("SteelBall"), 0.75, 0.16, (-12.5, -12.5, -12.5)),
+    "ServoBracket": (_rgba("ServoBracket"), 0.50, 0.50, (-26.0, -65.0, -62.0)),
+    "ServoBody": (_rgba("ServoBody"), 0.35, 0.60, (-20.0, -20.0, -56.0)),
+    "ServoCrank": (_rgba("ServoCrank"), 0.65, 0.32, (-10.0, -7.0, -14.0)),
+    "TieRod": (_rgba("TieRod"), 0.85, 0.22, (-5.5, -5.5, -5.5)),
 }
 
 
