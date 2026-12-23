@@ -1,6 +1,6 @@
 """Task 6 Step 1: Build all 11 parametric 1:1 SolidWorks 2026 parts from specs/dimensions.yaml.
 
-Parts generated in projects/ball-plate/cad/models/:
+Parts generated in cad/models/:
   1. BasePlate.SLDPRT       (420x420x15 mm, 6061 Alloy, named pivot & servo ref planes/points)
   2. CenterPillar.SLDPRT    (Ø68x10 base flange + Ø36 column up to Y=158 mm)
   3. UJ_LowerYoke.SLDPRT    (mounts on CenterPillar Y=158, X-axis ears with Ø8.5 mm bores)

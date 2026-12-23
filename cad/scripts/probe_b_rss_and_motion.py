@@ -64,11 +64,11 @@ from sw_common import (
     select_by_id,
 )
 
-# Output outside git repo
+# Output outside git repo (override via BALL_PLATE_SW_PROBE_DIR env var)
 OUT_DIR = Path(
     os.environ.get(
         "BALL_PLATE_SW_PROBE_DIR",
-        r"C:\Users\V_qiz\Downloads\ball-plate-phase0-probes\probe-b",
+        str(Path(__file__).resolve().parents[2].parent / "ball-plate-phase0-probes" / "probe-b"),
     )
 )
 

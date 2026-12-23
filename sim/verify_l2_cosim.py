@@ -6,7 +6,7 @@ Runs live against:
   - Optional live SolidWorks 2026 COM driver (--sw -> BallPlateAssembly.SLDASM)
 
 Generates high-DPI Matplotlib evidence plots & CSV traces under:
-  projects/ball-plate/docs/eval/l2_traces/
+  docs/eval/l2_traces/
     - l2_cosim_results.json
     - step_overshoot.png
     - circle_ff_comparison.png
@@ -16,7 +16,7 @@ Generates high-DPI Matplotlib evidence plots & CSV traces under:
     - circle_square_trace.csv    (for Task 13 TC-07B SW kinematic render)
 
 Usage:
-  .venv/Scripts/python.exe projects/ball-plate/sim/verify_l2_cosim.py --host 192.168.0.1 --sw
+  .venv/Scripts/python.exe sim/verify_l2_cosim.py --host 192.168.0.1 --sw
 """
 
 from __future__ import annotations

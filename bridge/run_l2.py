@@ -2,10 +2,10 @@
 
 Usage:
   # Live PLCSIM Advanced + SolidWorks 2026 COM + Web HMI on http://127.0.0.1:8765/
-  .venv/Scripts/python.exe projects/ball-plate/bridge/run_l2.py --backend plcsim --host 192.168.0.1 --sw
+  .venv/Scripts/python.exe bridge/run_l2.py --backend plcsim --host 192.168.0.1 --sw
 
   # Offline MockPLC + Web HMI (no TIA / SolidWorks required)
-  .venv/Scripts/python.exe projects/ball-plate/bridge/run_l2.py --backend mock
+  .venv/Scripts/python.exe bridge/run_l2.py --backend mock
 """
 
 from __future__ import annotations

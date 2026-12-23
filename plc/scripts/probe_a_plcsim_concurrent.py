@@ -9,7 +9,7 @@ Verifies three critical Phase 0 unknowns against live S7-PLCSIM Advanced V9.0 (D
      from WinCC Simulator, asserting zero clobbered Cmd mutations.
 
 Usage:
-  .venv/Scripts/python.exe projects/ball-plate/plc/scripts/probe_a_plcsim_concurrent.py --host 192.168.0.1
+  .venv/Scripts/python.exe plc/scripts/probe_a_plcsim_concurrent.py --host 192.168.0.1
 """
 
 from __future__ import annotations

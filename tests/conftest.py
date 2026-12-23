@@ -1,4 +1,4 @@
-"""Ensure projects/ball-plate takes import priority over the root elevator bridge/ package."""
+"""Ensure repository root is at sys.path[0] for pytest imports."""
 
 from __future__ import annotations
 

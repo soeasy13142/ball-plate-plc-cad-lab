@@ -1,4 +1,4 @@
-# projects/ball-plate/specs/dimensions.yaml — 双自由度球板平衡系统机械与运动学唯一真源
+# specs/dimensions.yaml — 双自由度球板平衡系统机械与运动学唯一真源
 # 状态：v1.0.0 已冻结（Phase 0 Probe-B 实测校核通过；质量/惯量将在 Task 6 完整装配成型后二次同步）
 # 坐标系约定：
 #   SolidWorks 3D 右手系：+Y 竖直向上（底座底面 Y_sw = 0），水平面为 (X_sw, Z_sw)

@@ -1,0 +1,45 @@
+name: "问题反馈 / 复现故障"
+description: "反馈 S7-1500 PID_Compact 逻辑、SolidWorks R-S-S 装配/COM、L2 物理桥接或 Web 3D 面板中的问题"
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: domain
+    attributes:
+      label: "涉及领域"
+      options:
+        - "specs/ 机电与控制契约"
+        - "PLC / WinCC（TIA Portal / PLCSIM Advanced / PID_Compact）"
+        - "SolidWorks R-S-S 建模 / Motion (ADAMS) / COM"
+        - "L2 联调引擎 / RK4 物理内核 / Web 3D HMI"
+        - "文档与环境配置"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "问题描述"
+      description: "清晰描述观察到的异常现象与预期行为。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: "本机软件环境"
+      placeholder: |
+        - OS: Windows 11 x64
+        - Python 版本:
+        - SolidWorks 版本（如适用）:
+        - TIA Portal / PLCSIM Advanced 版本（如适用）:
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: "复现步骤与实测日志"
+      description: "请附上复现命令、报错输出或关键观测数据（切勿包含本机私密信息）。"
+    validations:
+      required: false

@@ -1,4 +1,4 @@
-# projects/ball-plate/specs/io-map.md — S7-1500 `BallPlateIO_DB` (`DB100`) 196 字节数据契约
+# specs/io-map.md — S7-1500 `BallPlateIO_DB` (`DB100`) 196 字节数据契约
 
 - **状态**：`v1.0.0` 已冻结（`Probe-A` 在 TIA Portal V21.1 + `PLCSIM Advanced V9.0` 实测编译 `0 Error / 0 Warning` 并验证）
 - **数据块**：`BallPlateIO_DB`（固定编号 **`DB100`**，`{ S7_Optimized_Access := 'FALSE' }`，`NON_RETAIN`，总长 **`196` 字节**）

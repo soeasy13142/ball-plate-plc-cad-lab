@@ -1,10 +1,96 @@
-# Local CAD mesh / render / video exports (reproducible via cad/scripts/export_meshes.py)
-cad/exports/
-*.glb
-*.STL
+# ============================================================
+# Local private config & external MCP runtime directories
+# Use .mcp.json.example as template
+# ============================================================
+.mcp.json
+.env
+.env.local
+.runtime/
+.scratch/
+
+# ============================================================
+# SolidWorks temp files & rebuildable mesh/video exports
+# Source CAD (*.SLDPRT / *.SLDASM) and lightweight WebGL PBR
+# meshes (cad/exports/*.glb, ~810 KB total) are tracked.
+# ============================================================
+~$*.sldprt
+~$*.sldasm
+~$*.slddrw
+~$*.SLDPRT
+~$*.SLDASM
+~$*.SLDDRW
+cad/exports/*
+!cad/exports/*.glb
 *.stl
+*.STL
+*.3mf
+*.3MF
+*.amf
+*.gcode
+*.obj
+*.mtl
+*.gltf
+*.GLTF
+*.step
+*.STEP
+*.stp
+*.STP
+*.swb
+*.swj
+
+# SolidWorks Simulation / Motion temporary solver caches
+*.CWR
+*.cwr
+*.CWB
+*.cwb
+*.FLD
+*.fld
+*.RES
+*.res
+*.gsz
+*.GSZ
+*.GVL
+*.gvl
+*-BenchMark-Solver*
+PerformanceLog.txt
+*.OUT
+*.LOG
+*.ERR
+*.FNO
+*.LCK
+
+# ============================================================
+# PLC IDE temporary caches & unpacked project build artifacts
+# Keep exported .scl/.db text sources and compressed .zap21
+# ============================================================
+*.bak
+*.tmp
+*.temp
+*.lck
+**/IM/
+**/Logs/
+**/System/PEData.plf
+
+# ============================================================
+# Python / Node / Test caches
+# ============================================================
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+
+# ============================================================
+# Videos, logs & OS junk (keep docs/assets/*.gif showcase GIFs)
+# ============================================================
 *.mp4
 *.avi
-*.gif
-__pycache__/
-.pytest_cache/
+*.mkv
+*.log
+Thumbs.db
+desktop.ini
+.DS_Store

@@ -2,7 +2,7 @@
 
 - **实测日期**：2026-12-22
 - **环境**：`TIA Portal V21.1`（已装 `STEP 7 Professional`、`WinCC Basic ES`、`WinCC Unified ES`）+ `S7-PLCSIM Advanced V9.0`（`192.168.0.1`）+ `WinCC Runtime Advanced Simulator V21.1` + `python-snap7 3.8.0`
-- **复现脚本**：[`probe_a_plcsim_concurrent.py`](../../plc/scripts/probe_a_plcsim_concurrent.py)（临时探针工程位于仓库外 `C:\Users\V_qiz\Downloads\ball-plate-phase0-probes\ProbeA_BallPlate\`）
+- **复现脚本**：[`probe_a_plcsim_concurrent.py`](../../plc/scripts/probe_a_plcsim_concurrent.py)（临时探针工程置于仓库外 `<WORKSPACE_DIR>\ball-plate-phase0-probes\ProbeA_BallPlate\`）
 - **结论**：**✅ PASS（抓出 3 项关键实战暗坑并全部闭环验证，结论锁定至 `ADR-0001`）**
 
 ---

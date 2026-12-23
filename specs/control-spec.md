@@ -1,4 +1,4 @@
-# projects/ball-plate/specs/control-spec.md — `OB30 PID_Compact` 控制律与 `TC-01 ~ TC-07B` 验收门控
+# specs/control-spec.md — `OB30 PID_Compact` 控制律与 `TC-01 ~ TC-07B` 验收门控
 
 - **状态**：`v1.0.0` 已冻结（经离散仿真与 `Probe-A` 实机核验）
 - **关联决策**：[`ADR-0001`](../docs/adr/0001-plc-pid-and-wincc-architecture.md)、[`ADR-0002`](../docs/adr/0002-sw-linkage-and-adams-workflow.md)

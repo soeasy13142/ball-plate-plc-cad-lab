@@ -2,7 +2,7 @@
 
 - **实测日期**：2026-12-22
 - **环境**：`SOLIDWORKS 2026 SP05.4`（`34.5.4`）+ Python 3.11.15 (`pywin32 312`) + `cmotionsw.dll`
-- **复现脚本**：[`probe_b_rss_and_motion.py`](../../cad/scripts/probe_b_rss_and_motion.py)（临时探针输出于仓库外 `C:\Users\V_qiz\Downloads\ball-plate-phase0-probes\probe-b\`）
+- **复现脚本**：[`probe_b_rss_and_motion.py`](../../cad/scripts/probe_b_rss_and_motion.py)（临时探针输出于仓库外 `<WORKSPACE_DIR>\ball-plate-phase0-probes\probe-b\`）
 - **结论**：**✅ PASS（全面超出 L2 门控，COM 避坑与 ADAMS 分工已明确锁定至 `ADR-0002`）**
 
 ---

@@ -1,6 +1,6 @@
 """Strict 196-byte DB100 (BallPlateIO_DB) S7 big-endian protocol codec.
 
-Matches projects/ball-plate/specs/io-map.md v1.0.0 byte-for-byte:
+Matches specs/io-map.md v1.0.0 byte-for-byte:
   - Cmd:       offset   0 ..  71 (72 B)
   - SimSensor: offset  72 .. 103 (32 B)
   - Actuator:  offset 104 .. 135 (32 B)

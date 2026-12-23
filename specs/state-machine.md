@@ -1,4 +1,4 @@
-# projects/ball-plate/specs/state-machine.md — 安全联锁与模式状态机契约
+# specs/state-machine.md — 安全联锁与模式状态机契约
 
 - **状态**：`v1.0.0` 已冻结
 - **执行周期**：严格在 S7-1500 `OB30`（`20 ms`）内单拍评估，与 `bridge/mock_plc.py` 行为 1:1 对齐。

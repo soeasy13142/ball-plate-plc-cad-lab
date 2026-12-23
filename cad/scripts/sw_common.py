@@ -1,6 +1,6 @@
-"""Shared SolidWorks 2026 Python COM helpers for projects/ball-plate.
+"""Shared SolidWorks 2026 Python COM helpers for ball-plate-plc-cad-lab.
 
-Encapsulates the verified pywin32 late-binding rules from solidworks-elevator-com:
+Encapsulates verified pywin32 late-binding rules for SolidWorks 2026 SP05.4:
 - Explicit GB templates (gb_part.prtdot / gb_assembly.asmdot)
 - Dynamic RefPlane discovery regardless of UI locale
 - com_get() for zero-arg methods exposed as properties under late binding

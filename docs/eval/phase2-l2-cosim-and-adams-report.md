@@ -1,7 +1,7 @@
 # Phase 2 实机 L2 闭环联调与 ADAMS 物理复验总报告
 
 - **日期**：2026-12-23
-- **分支**：`ball_plate_balancing_system`（全部改动严格隔离于 `projects/ball-plate/`，根目录既有电梯工程 **23/23 回归全绿**）
+- **仓库与基线**：`ball-plate-plc-cad-lab`（`main` / `v1.0.0`，全套离线回归 **32/32 PASS**）
 - **实机联调环境**：
   - **PLC**：Siemens `TIA Portal V21.1` / `S7-1500 (CPU 1511-1 PN V2.5)` 运行于 `S7-PLCSIM Advanced V9.0`（`TCPIPSingleAdapter`, `192.168.0.1`），`OB30 = 20 ms (50 Hz)` 调用两枚原生 **`PID_Compact`** 工艺对象（`PID_Compact_X`, `PID_Compact_Y`）
   - **物理引擎**：`bridge/physics.py` `5 ms (200 Hz)` 四阶龙格-库塔（RK4）耦合欧拉-拉格朗日非线性球板模型 + 精确 R-S-S 正运动学 + 二阶舵机动态（`ω_n = 35 rad/s, ζ = 0.8, 300°/s`）+ 滚动阻尼/库仑摩擦 + `±187.5 mm` 挡边碰撞反弹
@@ -76,5 +76,4 @@
   - `Cyclic_20ms.scl` 严格限定有效运行模式 `Mode ∈ [1..3]`、脉冲化 `ModeActivate` 上升沿并将前馈门控绑定至 `PidState = 3 AND NOT PidErr`；
   - `bridge/engine.py`、`bridge/sw_driver.py` 与 `bridge/web/app.js` 补齐服务端脉冲自动清除、失败重建不触发死区跳过、锁保护与前端非数字校验。
   - **同步提示**：上述 4 份加固后的 `.scl` 源码（`plc/src/{FB_SafetyFSM,FB_TrajectoryGen,FB_Kinematics,Cyclic_20ms}.scl`）已在闭源测试孪生体中全量通过单测回归；由于终审阶段 TIA Portal 已按单 IDE 互斥规则关闭，下一次打开 TIA 工程时只需重新同步该 4 块源码并重新导出 `BallPlate_S7_1500.zap21` 即可将防呆加固写入二进制归档。
-- 子项目测试套件（`pytest -c projects/ball-plate/pytest.ini`）：涵盖契约、R-S-S 961 点运动学、196 B `DB100` 编解码、5 ms RK4 物理内核、离线 `TC-01..TC-06`、终审 Critical #1–#5 与 Important #11 专项回归、`Snap7PLCClient` 分区写隔离、`CoSimEngine`、`AsyncSolidWorksDriver`、FastAPI 边界拒绝与 ADAMS CSV 对比标定。
-- 根仓库既有五层电梯项目（`pytest tests/`）：**23/23 保持全绿**，零侵入、零回归。
+- 自动化离线回归测试套件（`pytest -v tests/`，**32/32 PASSED**）：涵盖契约、R-S-S 961 点运动学、196 B `DB100` 编解码、5 ms RK4 物理内核、离线 `TC-01..TC-06`、终审 Critical #1–#5 与 Important #11 专项回归、`Snap7PLCClient` 分区写隔离、`CoSimEngine`、`AsyncSolidWorksDriver`、FastAPI 边界拒绝与 ADAMS CSV 对比标定。

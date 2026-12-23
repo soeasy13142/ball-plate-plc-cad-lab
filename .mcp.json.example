@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "solidworks": {
+      "command": "<PATH_TO_SOLIDWORKS_MCP>/.venv/Scripts/python.exe",
+      "args": [
+        "<PATH_TO_SOLIDWORKS_MCP>/solidworks_mcp_server.py"
+      ]
+    },
+    "tia-portal": {
+      "command": "<PATH_TO_TIA_PORTAL_MCP_EXECUTABLE>",
+      "args": []
+    }
+  }
+}

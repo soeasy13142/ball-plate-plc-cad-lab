@@ -165,7 +165,7 @@ def cmd_export() -> dict[str, Any]:
     guide_md.write_text(
         """# SolidWorks Motion (ADAMS) `TC-07A` 真物理复验操作清单（`ADR-0002`）
 
-1. 在 SolidWorks 2026 中打开 `projects/ball-plate/cad/models/BallPlateAssembly.SLDASM`，切到底部 **`运动算例 1`** 页签，算例类型切换为 **`Motion 分析`**（确认已加载 `SOLIDWORKS Motion` 插件）。
+1. 在 SolidWorks 2026 中打开 `cad/models/BallPlateAssembly.SLDASM`，切到底部 **`运动算例 1`** 页签，算例类型切换为 **`Motion 分析`**（确认已加载 `SOLIDWORKS Motion` 插件）。
 2. 在运动算例特征树的「配合」下，**右键压缩（仅在运动算例中）** 以下 5 个运动学驱动配合，使钢球仅受真实重力与 3D 接触、平板仅受双舵机旋转马达驱动：
    - `Plate_Tilt_X`、`Plate_Tilt_Y`
    - `Ball_On_Plate`、`Ball_X_Dist`、`Ball_Z_Dist`
@@ -178,7 +178,7 @@ def cmd_export() -> dict[str, Any]:
 7. 点击「结果和图解」-> 位移 -> 线性位移 -> `X 分量` 与 `Z 分量`（选中 `SteelBall-1` 质心），右键图解「输出 CSV」至 `docs/eval/adams_inputs/adams_ball_output.csv`。
 8. 运行标定与误差对比脚本：
    ```powershell
-   .\\.venv\\Scripts\\python.exe projects\\ball-plate\\sim\\adams_export_and_compare.py compare --adams-csv projects\\ball-plate\\docs\\eval\\adams_inputs\\adams_ball_output.csv --scenario free_roll
+   .\\.venv\\Scripts\\python.exe sim\\adams_export_and_compare.py compare --adams-csv docs\\eval\\adams_inputs\\adams_ball_output.csv --scenario free_roll
    ```
 """,
         encoding="utf-8",

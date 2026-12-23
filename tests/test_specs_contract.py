@@ -1,4 +1,4 @@
-"""Contract tests validating frozen electromechanical specs under projects/ball-plate/specs/."""
+"""Contract tests validating frozen electromechanical specs under specs/."""
 
 from __future__ import annotations
 

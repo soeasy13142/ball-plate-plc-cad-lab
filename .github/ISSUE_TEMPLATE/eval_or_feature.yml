@@ -1,0 +1,33 @@
+name: "功能建议 / 扩展讨论"
+description: "提出新轨迹（如 8 字李萨如）、FEA 分析、控制器改进或硬件在环扩展建议"
+title: "[Proposal]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: "关联模块"
+      options:
+        - "控制算法 / 轨迹规划（PLC SCL / PID_Compact / 前馈）"
+        - "机械结构 / SolidWorks Motion (ADAMS) / FEA"
+        - "物理内核 / L2 桥接 / Web 3D 示波面板"
+        - "硬件在环（实机舵机/相机对接）"
+        - "文档与自动化测试"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "背景与目标"
+      description: "希望解决什么问题或扩展什么能力？"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "建议方案与量化验收标准"
+      description: "描述预期设计思路、契约影响及量化验收判据。"
+    validations:
+      required: true

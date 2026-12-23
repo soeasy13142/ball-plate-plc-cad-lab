@@ -1,7 +1,7 @@
 """Task 6 Step 4: Export local .STL and Three.js-ready .glb meshes from SolidWorks 2026 parts.
 
-Writes gitignored meshes into projects/ball-plate/cad/exports/ for the 60 FPS Web 3D viewer.
-Follows solidworks-elevator-com skill: activates each part document cleanly before SaveAs3,
+Writes meshes into cad/exports/ (.glb tracked for out-of-the-box 60 FPS Web PBR 3D; .STL gitignored).
+Follows verified SolidWorks 2026 COM best practices: activates each part document cleanly before SaveAs3,
 exports binary STL (in meters, matching glTF 2.0 standard units), and packs each STL into a
 valid PBR glTF 2.0 binary (.glb) file with authentic per-part material colors & metallic/roughness.
 """

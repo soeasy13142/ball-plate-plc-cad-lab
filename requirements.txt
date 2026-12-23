@@ -1,10 +1,29 @@
-# ball-plate subproject Python dependencies (install alongside root requirements.txt)
+# ball-plate-plc-cad-lab Python toolchain dependencies (recommended: Python 3.11 / 3.12 x64)
 # Usage:
+#   python -m venv .venv
+#   .venv\Scripts\pip.exe install -r requirements.txt
+# Or with uv:
 #   uv venv --python 3.11 .venv
-#   uv pip install --python .venv/Scripts/python.exe -r requirements.txt -r projects/ball-plate/requirements.txt
+#   uv pip install --python .venv/Scripts/python.exe -r requirements.txt
 
+# Contract parsing & numerical physics kernel (5 ms RK4 Euler-Lagrange + R-S-S kinematics)
+pyyaml>=6.0
 numpy>=1.26
+
+# 60 FPS WebGL 3D & oscilloscope HMI backend
 fastapi>=0.115
 uvicorn[standard]>=0.30
+
+# Offline acceptance plots, ADAMS calibration & storyboard/GIF generation
 matplotlib>=3.9
+pillow>=10.0
+
+# L2 Siemens S7-1500 runtime communication (S7 PUT/GET DB100)
+python-snap7>=2.0
+
+# SolidWorks 2026 COM automation (cad/scripts & async L2 driver)
+pywin32>=306; sys_platform == "win32"
+
+# Automated offline unit & API regression suite
+pytest>=8.0
 httpx>=0.27

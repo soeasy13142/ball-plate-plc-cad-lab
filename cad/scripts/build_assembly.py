@@ -14,7 +14,7 @@ Automated verifications executed before saving:
      - Run InterferenceDetectionManager at every pose and assert InterferenceCount == 0!
      - Cross-check SolidWorks 3D crank angles against bridge/kinematics.py inverse_kinematics (< 0.15 deg).
   3) Reset to neutral (0,0), switch to DisplayMode=5 (shaded with edges) isometric view,
-     capture projects/ball-plate/docs/eval/sw_assembly_preview.png, and save BallPlateAssembly.SLDASM.
+     capture docs/eval/sw_assembly_preview.png, and save BallPlateAssembly.SLDASM.
 """
 
 from __future__ import annotations

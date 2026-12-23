@@ -1,8 +1,8 @@
 # 双自由度球板平衡系统（2-DOF Ball-and-Plate Balancing System）工程设计规格书
 
 - **日期**：2026-12-22
-- **子项目目录**：`projects/ball-plate/`（与既有五层电梯项目在同仓库并存，完全目录隔离）
-- **状态**：已完成独立盲审修正，待用户评审批准（批准后进入 `writing-plans` 生成可执行任务清单）
+- **仓库根目录**：`ball-plate-plc-cad-lab`（独立机电一体化数字孪生闭环实验仓库）
+- **状态**：已完成全阶段实施与 L2 实机验收（对应 `v1.0.0`）
 
 ---
 
@@ -19,7 +19,7 @@
 ## 2. 目标、非目标与反目标
 
 ### 目标（Goals）
-1. **契约优先**：`projects/ball-plate/specs/` 作为机械尺寸、质量惯量、`DB100` 字节偏移、控制状态机与验收 KPI 的唯一真源。
+1. **契约优先**：`specs/` 作为机械尺寸、质量惯量、`DB100` 字节偏移、控制状态机与验收 KPI 的唯一真源。
 2. **Phase 0 先行探针**：正式全量实施前，先用最小探针实测验证本机两项关键边界（`PLCSIM Advanced V9.0 + 原生 PID_Compact + WinCC RT Advanced Simulator` 并发连通性；`SolidWorks Motion` 3D 实体接触与数据点马达 COM 能力），结果沉淀至 ADR 后再冻结契约。
 3. **机械零干涉与精度**：1:1 桌面级参数化 SolidWorks 装配体，在 `[-15°, +15°] × [-15°, +15°]` 工作包络关键角位下 `InterferenceDetectionManager` 检出 **0 干涉**，并直接提取真实质量与转动惯量回写 `specs/`。
 4. **PLC 0-Error 原生控制**：S7-1500 `OB30 (20 ms)` 内运行两个原生 `PID_Compact` 工艺对象（模式自适应微分权重：`SETPOINT`/扰动 `c = 0`，平滑轨迹 `c = 1`）+ 可切换加速度前馈 + 内建轨迹发生器 + 安全状态机，编译 `0 Error / 0 Warning`。
@@ -28,7 +28,7 @@
 ### 非目标（Non-Goals）
 - 不对接真实物理硬件（无实机舵机控制器/工业相机/电阻屏硬件驱动，但 `DB100` 保留清晰 `SimSensor` / `Actuator` 边界）。
 - 不做 8 字李萨如轨迹与 SolidWorks Simulation (FEA) 静力学分析（留作后续可选扩展）。
-- 不修改现有五层电梯项目（根目录 `cad/`、`plc/`、`bridge/`、`specs/`、`sim/`、`tests/` 保持原样不破坏）。
+- 保持纯项目仓库定位，不内置外部 MCP Server 源码或大体积编译缓存。
 - 不使用 MATLAB/Simulink（本机未安装）或 WinCC Unified PC Runtime（本机仅装 ES 组态版，无 Unified RT）。
 
 ### 反目标（Anti-Goals，出现即判定失败）
@@ -43,12 +43,12 @@
 
 | 维度 | 本机已核实事实 | 对设计的硬约束 |
 | --- | --- | --- |
-| **工作区与仓库** | `elevator-plc-cad-lab` 的 `ball_plate_balancing_system` worktree | 所有新文件统一置于 `projects/ball-plate/`；TIA 解压工程置于仓库外同级目录（如 `<PARENT_DIR>\ball-plate-tia-workspace\`）。 |
+| **工作区与仓库** | 独立仓库 `ball-plate-plc-cad-lab` | 所有项目源码与冻结资产置于仓库根目录；TIA 解压工程置于仓库外同级目录（如 `<WORKSPACE_DIR>\ball-plate-tia-workspace\`）。 |
 | **CAD / Motion** | `SOLIDWORKS 2026 SP05.4` + `cmotionsw.dll`；中文国标模板 `gb_part.prtdot` / `gb_assembly.asmdot` | SW Motion (ADAMS) 是离线整段求解器，不提供实时步进闭环 COM API；COM `EditRebuild3` 约 `70–220 ms/帧`，必须置于独立异步低频线程。遵循既沉淀的 10 条 `pywin32` 晚绑定避坑规则。 |
 | **PLC / 仿真** | `TIA Portal V21.1` + `S7-PLCSIM Advanced V9.0`（`192.168.0.1`，实测 S7 RTT `~0.28 ms`） | CPU 锁定 `S7-1500 CPU 1511-1 PN V2.5`（`OrderNumber:6ES7 511-1AK01-0AB0/V2.5`）；操作桌面 IDE 期间遵循单 IDE 互斥原则。 |
 | **WinCC HMI** | 已装 **`WinCC Runtime Advanced V21.1 + Simulator`**；WinCC Unified 无 PC Runtime | 原生 HMI 锁定 `WinCC RT Advanced`（支持 `f(x)` 与 `f(t)` 控件并可在本地 Simulator 实跑）。 |
 | **MCP / COM 自动化边界** | `tia-portal` MCP 不支持建 WinCC Advanced 画面且原生 `PID_Compact` TO 可能需 GUI 创建；`cmotionsw.dll` 对 3D 接触与 CSV 马达的 COM 写入能力待 `Probe-B` 核验 | 统一采用**原生优先 + 极简引导协同**：先用 Phase 0 探测自动化极限，确需 GUI 点击之处（建 `PID_Compact` TO / 放 WinCC 趋势控件 / 导入 ADAMS CSV 与求解）给精确分步清单请用户操作，其余全自动。 |
-| **网格导出与 Git 约束** | 根 `.gitignore` 忽略 `*.glb` / `*.stl` 可重建网格 | `cad/exports/` 仅本地通过脚本一键生成供 WebGL 3D 加载，不提交二进制网格入库，仅入库 `.SLDPRT` / `.SLDASM` 源模型。 |
+| **网格导出与 Git 约束** | `.gitignore` 忽略 `.STL` 等大体积重建网格，放行约 810 KB 的 `cad/exports/*.glb` | 轻量 `.glb` 随仓提供以保障零工业软件开箱即享 60 FPS WebGL PBR 3D，`.STL` 等大产物按需本地重建。 |
 | **Python 运行时** | `uv` + Python 3.11 `.venv`（与 `solidworks` MCP 运行时兼容 `pywin32` / `python-snap7`） | 球板子项目复用或自建 Python 3.11 虚拟环境，避免系统 Python 3.15 缺少预编译 wheel。 |
 
 ---
@@ -158,9 +158,9 @@
 
 ## 7. 分阶段路线图与目录结构
 
-### 子项目目录规划
+### 仓库目录规划
 ```text
-projects/ball-plate/
+ball-plate-plc-cad-lab/
 ├── docs/
 │   ├── 2026-12-22-ball-plate-design.md   # 本设计规格书
 │   ├── adr/                               # Phase 0 探针结论与架构决策
