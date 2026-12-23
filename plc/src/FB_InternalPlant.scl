@@ -1,0 +1,120 @@
+FUNCTION_BLOCK "FB_InternalPlant"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT
+      ResetPlant : Bool;
+      PlateTiltCmdX_deg : Real;
+      PlateTiltCmdY_deg : Real;
+      ServoCmdX_deg : Real;
+      ServoCmdY_deg : Real;
+      Dt_s : Real;
+   END_VAR
+
+   VAR_OUTPUT
+      BallX_mm : Real;
+      BallY_mm : Real;
+      BallVx_mm_s : Real;
+      BallVy_mm_s : Real;
+      ServoActualX_deg : Real;
+      ServoActualY_deg : Real;
+   END_VAR
+
+   VAR
+      sX : Real := 0.0;
+      sVx : Real := 0.0;
+      sY : Real := 0.0;
+      sVy : Real := 0.0;
+      sTx : Real := 0.0;
+      sDtx : Real := 0.0;
+      sTy : Real := 0.0;
+      sDty : Real := 0.0;
+      sBx : Real := 0.0;
+      sBy : Real := 0.0;
+   END_VAR
+
+   VAR_TEMP
+      i : Int;
+      tH : Real;
+      tDdTx : Real;
+      tDdTy : Real;
+      tAx : Real;
+      tAy : Real;
+   END_VAR
+
+   VAR CONSTANT
+      G_EFF : Real := 7007.143;
+      DEG2RAD : Real := 0.0174532925;
+      WN : Real := 35.0;
+      ZETA : Real := 0.8;
+      DAMP : Real := 0.05;
+      WALL_LIM : Real := 187.5;
+      RESTIT : Real := 0.4;
+   END_VAR
+
+BEGIN
+	// Built-in standalone ball-plate plant active only when Cmd.UseExternalSensor = FALSE
+	IF #ResetPlant THEN
+		#sX := 0.0;
+		#sVx := 0.0;
+		#sY := 0.0;
+		#sVy := 0.0;
+		#sTx := 0.0;
+		#sDtx := 0.0;
+		#sTy := 0.0;
+		#sDty := 0.0;
+		#sBx := 0.0;
+		#sBy := 0.0;
+	ELSE
+		#tH := #Dt_s / 4.0;
+		FOR #i := 1 TO 4 DO
+			// 2nd-order actuator lag
+			#tDdTx := SQR(#WN) * (#PlateTiltCmdX_deg - #sTx) - 2.0 * #ZETA * #WN * #sDtx;
+			#tDdTy := SQR(#WN) * (#PlateTiltCmdY_deg - #sTy) - 2.0 * #ZETA * #WN * #sDty;
+			#sDtx := LIMIT(MN := -90.0, IN := #sDtx + #tDdTx * #tH, MX := 90.0);
+			#sDty := LIMIT(MN := -90.0, IN := #sDty + #tDdTy * #tH, MX := 90.0);
+			#sTx := LIMIT(MN := -15.0, IN := #sTx + #sDtx * #tH, MX := 15.0);
+			#sTy := LIMIT(MN := -15.0, IN := #sTy + #sDty * #tH, MX := 15.0);
+
+			// Ball rolling dynamics
+			#tAx := #G_EFF * SIN(#sTx * #DEG2RAD) - #DAMP * #sVx;
+			#tAy := #G_EFF * SIN(#sTy * #DEG2RAD) - #DAMP * #sVy;
+			#sVx := #sVx + #tAx * #tH;
+			#sX := #sX + #sVx * #tH;
+			#sVy := #sVy + #tAy * #tH;
+			#sY := #sY + #sVy * #tH;
+
+			IF #sX > #WALL_LIM THEN
+				#sX := #WALL_LIM;
+				IF #sVx > 0.0 THEN
+					#sVx := - #RESTIT * #sVx;
+				END_IF;
+			ELSIF #sX < - #WALL_LIM THEN
+				#sX := - #WALL_LIM;
+				IF #sVx < 0.0 THEN
+					#sVx := - #RESTIT * #sVx;
+				END_IF;
+			END_IF;
+
+			IF #sY > #WALL_LIM THEN
+				#sY := #WALL_LIM;
+				IF #sVy > 0.0 THEN
+					#sVy := - #RESTIT * #sVy;
+				END_IF;
+			ELSIF #sY < - #WALL_LIM THEN
+				#sY := - #WALL_LIM;
+				IF #sVy < 0.0 THEN
+					#sVy := - #RESTIT * #sVy;
+				END_IF;
+			END_IF;
+		END_FOR;
+		#sBx := #sBx + 0.5 * (#ServoCmdX_deg - #sBx);
+		#sBy := #sBy + 0.5 * (#ServoCmdY_deg - #sBy);
+	END_IF;
+
+	#BallX_mm := #sX;
+	#BallY_mm := #sY;
+	#BallVx_mm_s := #sVx;
+	#BallVy_mm_s := #sVy;
+	#ServoActualX_deg := #sBx;
+	#ServoActualY_deg := #sBy;
+END_FUNCTION_BLOCK

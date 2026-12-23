@@ -1,0 +1,9 @@
+ORGANIZATION_BLOCK "Main"
+TITLE = "Main Program Sweep (Cycle)"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+
+BEGIN
+	// Non-real-time background housekeeping; real-time 20 ms closed-loop runs in Cyclic_20ms (OB30).
+	"BallPlateIO_DB".Telemetry.HeartbeatEcho := "BallPlateIO_DB".SimSensor.SimHeartbeat;
+END_ORGANIZATION_BLOCK

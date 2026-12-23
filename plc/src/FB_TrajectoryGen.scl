@@ -1,0 +1,244 @@
+FUNCTION_BLOCK "FB_TrajectoryGen"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT
+      Active : Bool;
+      ResetTraj : Bool;
+      Mode : Int;
+      ManualSpX_mm : Real;
+      ManualSpY_mm : Real;
+      CircleRadius_mm : Real;
+      CirclePeriod_s : Real;
+      SquareSide_mm : Real;
+      SquareEdgeTime_s : Real;
+      Dt_s : Real;
+   END_VAR
+
+   VAR_OUTPUT
+      SystemState : Int;
+      ActiveSpX_mm : Real;
+      ActiveSpY_mm : Real;
+      Ax_ff_mm_s2 : Real;
+      Ay_ff_mm_s2 : Real;
+      DWeighting : Real;
+      ActiveDWeightMode : Int;
+   END_VAR
+
+   VAR
+      sPrevMode : Int := 0;
+      sSpX : Real := 0.0;
+      sSpY : Real := 0.0;
+      sDWeight : Real := 0.0;
+      sHomingActive : Bool := FALSE;
+      sHomeTime : Real := 0.0;
+      sHomeStartX : Real := 0.0;
+      sHomeStartY : Real := 0.0;
+      sTrajTime : Real := 0.0;
+   END_VAR
+
+   VAR_TEMP
+      tManX : Real;
+      tManY : Real;
+      tRad : Real;
+      tPer : Real;
+      tSide : Real;
+      tEdge : Real;
+      tU : Real;
+      tW : Real;
+      tTau : Real;
+      tS : Real;
+      tDs : Real;
+      tDds : Real;
+      tOmega : Real;
+      tRt : Real;
+      tDrt : Real;
+      tDdrt : Real;
+      tAng : Real;
+      tCa : Real;
+      tSa : Real;
+      tHalf : Real;
+      tPeriodSq : Real;
+      tTsq : Real;
+      tVel : Real;
+   END_VAR
+
+   VAR CONSTANT
+      PI_VAL : Real := 3.14159265;
+      TWO_PI : Real := 6.28318531;
+      HOME_BLEND_S : Real := 1.0;
+      ENTRY_RAMP_S : Real := 1.5;
+   END_VAR
+
+BEGIN
+	IF #ResetTraj OR (NOT #Active) OR (#Mode = 0) THEN
+		#sPrevMode := 0;
+		#sSpX := 0.0;
+		#sSpY := 0.0;
+		#sDWeight := 0.0;
+		#sHomingActive := FALSE;
+		#sHomeTime := 0.0;
+		#sTrajTime := 0.0;
+		#SystemState := 0;
+		#ActiveSpX_mm := 0.0;
+		#ActiveSpY_mm := 0.0;
+		#Ax_ff_mm_s2 := 0.0;
+		#Ay_ff_mm_s2 := 0.0;
+		#DWeighting := 0.0;
+		#ActiveDWeightMode := 0;
+		RETURN;
+	END_IF;
+
+	// Clamp trajectory parameters safely
+	#tManX := LIMIT(MN := -140.0, IN := #ManualSpX_mm, MX := 140.0);
+	#tManY := LIMIT(MN := -140.0, IN := #ManualSpY_mm, MX := 140.0);
+	#tRad := LIMIT(MN := 10.0, IN := #CircleRadius_mm, MX := 140.0);
+	#tPer := LIMIT(MN := 3.0, IN := #CirclePeriod_s, MX := 30.0);
+	#tSide := LIMIT(MN := 20.0, IN := #SquareSide_mm, MX := 240.0);
+	#tEdge := LIMIT(MN := 1.5, IN := #SquareEdgeTime_s, MX := 15.0);
+
+	// Mode transition: ADR-0001 zero-bump origin-entry rule before switching DWeighting -> 1.0
+	IF #Mode <> #sPrevMode THEN
+		IF (#Mode = 2) OR (#Mode = 3) THEN
+			IF SQRT(SQR(#sSpX) + SQR(#sSpY)) > 1.0 THEN
+				#sHomingActive := TRUE;
+				#sHomeTime := 0.0;
+				#sHomeStartX := #sSpX;
+				#sHomeStartY := #sSpY;
+			ELSE
+				#sHomingActive := FALSE;
+				#sDWeight := 1.0;
+			END_IF;
+			#sTrajTime := 0.0;
+		ELSE
+			#sHomingActive := FALSE;
+			#sDWeight := 0.0;
+			#sTrajTime := 0.0;
+		END_IF;
+		#sPrevMode := #Mode;
+	END_IF;
+
+	// Mode 1: Setpoint / Step (c = 0.0)
+	IF #Mode = 1 THEN
+		#sSpX := #tManX;
+		#sSpY := #tManY;
+		#sDWeight := 0.0;
+		#SystemState := 20;
+		#ActiveSpX_mm := #sSpX;
+		#ActiveSpY_mm := #sSpY;
+		#Ax_ff_mm_s2 := 0.0;
+		#Ay_ff_mm_s2 := 0.0;
+		#DWeighting := 0.0;
+		#ActiveDWeightMode := 0;
+		RETURN;
+	END_IF;
+
+	// Smooth origin homing phase before switching c -> 1.0 at SP = (0, 0)
+	IF #sHomingActive THEN
+		#sHomeTime := #sHomeTime + #Dt_s;
+		#tU := LIMIT(MN := 0.0, IN := #sHomeTime / #HOME_BLEND_S, MX := 1.0);
+		#tW := 0.5 * (1.0 + COS(#PI_VAL * #tU));
+		#sSpX := #sHomeStartX * #tW;
+		#sSpY := #sHomeStartY * #tW;
+		IF #tU >= 1.0 THEN
+			#sHomingActive := FALSE;
+			#sSpX := 0.0;
+			#sSpY := 0.0;
+			#sDWeight := 1.0;
+			#sTrajTime := 0.0;
+		END_IF;
+		#SystemState := 10;
+		#ActiveSpX_mm := #sSpX;
+		#ActiveSpY_mm := #sSpY;
+		#Ax_ff_mm_s2 := 0.0;
+		#Ay_ff_mm_s2 := 0.0;
+		#DWeighting := #sDWeight;
+		IF #sDWeight >= 0.5 THEN
+			#ActiveDWeightMode := 1;
+		ELSE
+			#ActiveDWeightMode := 0;
+		END_IF;
+		RETURN;
+	END_IF;
+
+	#sDWeight := 1.0;
+	#sTrajTime := #sTrajTime + #Dt_s;
+	#DWeighting := 1.0;
+	#ActiveDWeightMode := 1;
+
+	// Mode 2: Circle with C1 cosine entry ramp + analytical acceleration feedforward
+	IF #Mode = 2 THEN
+		#SystemState := 30;
+		#tOmega := #TWO_PI / #tPer;
+		#tAng := #tOmega * #sTrajTime;
+		#tCa := COS(#tAng);
+		#tSa := SIN(#tAng);
+		IF #sTrajTime <= #ENTRY_RAMP_S THEN
+			#tTau := #sTrajTime / #ENTRY_RAMP_S;
+			#tS := 0.5 * (1.0 - COS(#PI_VAL * #tTau));
+			#tDs := 0.5 * (#PI_VAL / #ENTRY_RAMP_S) * SIN(#PI_VAL * #tTau);
+			#tDds := 0.5 * SQR(#PI_VAL / #ENTRY_RAMP_S) * COS(#PI_VAL * #tTau);
+			#tRt := #tRad * #tS;
+			#tDrt := #tRad * #tDs;
+			#tDdrt := #tRad * #tDds;
+			#sSpX := #tRt * #tCa;
+			#sSpY := #tRt * #tSa;
+			#Ax_ff_mm_s2 := (#tDdrt - #tRt * SQR(#tOmega)) * #tCa - 2.0 * #tDrt * #tOmega * #tSa;
+			#Ay_ff_mm_s2 := (#tDdrt - #tRt * SQR(#tOmega)) * #tSa + 2.0 * #tDrt * #tOmega * #tCa;
+		ELSE
+			#sSpX := #tRad * #tCa;
+			#sSpY := #tRad * #tSa;
+			#Ax_ff_mm_s2 := - #tRad * SQR(#tOmega) * #tCa;
+			#Ay_ff_mm_s2 := - #tRad * SQR(#tOmega) * #tSa;
+		END_IF;
+		#ActiveSpX_mm := #sSpX;
+		#ActiveSpY_mm := #sSpY;
+		RETURN;
+	END_IF;
+
+	// Mode 3: Square with C1 cosine entry ramp to (-half, -half)
+	IF #Mode = 3 THEN
+		#SystemState := 40;
+		#tHalf := 0.5 * #tSide;
+		IF #sTrajTime <= #ENTRY_RAMP_S THEN
+			#tTau := #sTrajTime / #ENTRY_RAMP_S;
+			#tS := 0.5 * (1.0 - COS(#PI_VAL * #tTau));
+			#tDds := 0.5 * SQR(#PI_VAL / #ENTRY_RAMP_S) * COS(#PI_VAL * #tTau);
+			#sSpX := - #tHalf * #tS;
+			#sSpY := - #tHalf * #tS;
+			#Ax_ff_mm_s2 := - #tHalf * #tDds;
+			#Ay_ff_mm_s2 := - #tHalf * #tDds;
+		ELSE
+			#tPeriodSq := 4.0 * #tEdge;
+			#tTsq := #sTrajTime - #ENTRY_RAMP_S;
+			#tTsq := #tTsq - DINT_TO_REAL(TRUNC(#tTsq / #tPeriodSq)) * #tPeriodSq;
+			#tVel := #tSide / #tEdge;
+			#Ax_ff_mm_s2 := 0.0;
+			#Ay_ff_mm_s2 := 0.0;
+			IF #tTsq < #tEdge THEN
+				#sSpX := - #tHalf + #tVel * #tTsq;
+				#sSpY := - #tHalf;
+			ELSIF #tTsq < (2.0 * #tEdge) THEN
+				#sSpX := #tHalf;
+				#sSpY := - #tHalf + #tVel * (#tTsq - #tEdge);
+			ELSIF #tTsq < (3.0 * #tEdge) THEN
+				#sSpX := #tHalf - #tVel * (#tTsq - 2.0 * #tEdge);
+				#sSpY := #tHalf;
+			ELSE
+				#sSpX := - #tHalf;
+				#sSpY := #tHalf - #tVel * (#tTsq - 3.0 * #tEdge);
+			END_IF;
+		END_IF;
+		#ActiveSpX_mm := #sSpX;
+		#ActiveSpY_mm := #sSpY;
+		RETURN;
+	END_IF;
+
+	// Fallback IDLE
+	#SystemState := 0;
+	#ActiveSpX_mm := 0.0;
+	#ActiveSpY_mm := 0.0;
+	#Ax_ff_mm_s2 := 0.0;
+	#Ay_ff_mm_s2 := 0.0;
+	#DWeighting := 0.0;
+	#ActiveDWeightMode := 0;
+END_FUNCTION_BLOCK

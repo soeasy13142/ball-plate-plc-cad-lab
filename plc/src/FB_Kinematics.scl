@@ -1,0 +1,129 @@
+FUNCTION_BLOCK "FB_Kinematics"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT
+      PlateTiltCmdX_deg : Real;
+      PlateTiltCmdY_deg : Real;
+      ServoActualX_deg : Real;
+      ServoActualY_deg : Real;
+   END_VAR
+
+   VAR_OUTPUT
+      ServoCmdX_deg : Real;
+      ServoCmdY_deg : Real;
+      PlateTiltActualX_deg : Real;
+      PlateTiltActualY_deg : Real;
+   END_VAR
+
+   VAR_TEMP
+      tTxRad : Real;
+      tTyRad : Real;
+      tCx : Real;
+      tSx : Real;
+      tCy : Real;
+      tSy : Real;
+      tJxX : Real;
+      tJxY : Real;
+      tJxZ : Real;
+      tJyY : Real;
+      tJyZ : Real;
+      tUx : Real;
+      tVx : Real;
+      tWx : Real;
+      tUy : Real;
+      tVy : Real;
+      tD2 : Real;
+      tRhs : Real;
+      tR : Real;
+      tRatio : Real;
+      tPhi : Real;
+      tDelta : Real;
+      tB1 : Real;
+      tB2 : Real;
+      tBx : Real;
+      tBy : Real;
+   END_VAR
+
+   VAR CONSTANT
+      DEG2RAD : Real := 0.0174532925;
+      RAD2DEG : Real := 57.2957795;
+      PI_VAL : Real := 3.14159265;
+      L_A : Real := 135.0;
+      R_C : Real := 55.0;
+      L_ROD : Real := 100.0;
+      PIVOT_Y : Real := 180.0;
+      SERVO_Y : Real := 80.0;
+      SERVO_X : Real := 80.0;
+      SERVO_Z : Real := -80.0;
+      MAX_TILT : Real := 15.0;
+      MAX_SERVO : Real := 60.0;
+   END_VAR
+
+BEGIN
+	// Exact R-S-S inverse kinematics matching bridge/kinematics.py (specs/dimensions.yaml)
+	#tTxRad := LIMIT(MN := - #MAX_TILT, IN := #PlateTiltCmdX_deg, MX := #MAX_TILT) * #DEG2RAD;
+	#tTyRad := LIMIT(MN := - #MAX_TILT, IN := #PlateTiltCmdY_deg, MX := #MAX_TILT) * #DEG2RAD;
+
+	#tCx := COS(#tTxRad);
+	#tSx := SIN(#tTxRad);
+	#tCy := COS(#tTyRad);
+	#tSy := SIN(#tTyRad);
+
+	// X-channel plate spherical joint world coords (Rx(-ty) * Rz(-tx) * [L_a, 0, 0])
+	#tJxX := #L_A * #tCx;
+	#tJxY := #PIVOT_Y - #L_A * #tSx * #tCy;
+	#tJxZ := #L_A * #tSx * #tSy;
+
+	#tUx := #tJxX - #SERVO_X;
+	#tVx := #tJxY - #SERVO_Y;
+	#tWx := #tJxZ;
+	#tD2 := SQR(#tUx) + SQR(#tVx) + SQR(#tWx);
+	#tRhs := (#tD2 + SQR(#R_C) - SQR(#L_ROD)) / (2.0 * #R_C);
+	#tR := SQRT(SQR(#tUx) + SQR(#tVx));
+	IF #tR > 1.0E-6 THEN
+		#tRatio := LIMIT(MN := -1.0, IN := #tRhs / #tR, MX := 1.0);
+		// ATAN2(tVx, tUx) via ATAN (tUx > 0 across full workspace since jxX >= 130 > 80)
+		#tPhi := ATAN(#tVx / #tUx);
+		#tDelta := ACOS(#tRatio);
+		#tB1 := #tPhi - #tDelta;
+		#tB2 := #tPhi + #tDelta;
+		IF ABS(#tB1) <= ABS(#tB2) THEN
+			#tBx := #tB1;
+		ELSE
+			#tBx := #tB2;
+		END_IF;
+	ELSE
+		#tBx := 0.0;
+	END_IF;
+
+	// Y-channel plate spherical joint world coords (Rx(-ty) * [0, 0, -L_a])
+	#tJyY := #PIVOT_Y - #L_A * #tSy;
+	#tJyZ := - #L_A * #tCy;
+
+	#tUy := - (#tJyZ - #SERVO_Z);
+	#tVy := #tJyY - #SERVO_Y;
+	#tD2 := SQR(#tUy) + SQR(#tVy);
+	#tRhs := (#tD2 + SQR(#R_C) - SQR(#L_ROD)) / (2.0 * #R_C);
+	#tR := SQRT(SQR(#tUy) + SQR(#tVy));
+	IF #tR > 1.0E-6 THEN
+		#tRatio := LIMIT(MN := -1.0, IN := #tRhs / #tR, MX := 1.0);
+		#tPhi := ATAN(#tVy / #tUy);
+		#tDelta := ACOS(#tRatio);
+		#tB1 := #tPhi - #tDelta;
+		#tB2 := #tPhi + #tDelta;
+		IF ABS(#tB1) <= ABS(#tB2) THEN
+			#tBy := #tB1;
+		ELSE
+			#tBy := #tB2;
+		END_IF;
+	ELSE
+		#tBy := 0.0;
+	END_IF;
+
+	#ServoCmdX_deg := LIMIT(MN := - #MAX_SERVO, IN := #tBx * #RAD2DEG, MX := #MAX_SERVO);
+	#ServoCmdY_deg := LIMIT(MN := - #MAX_SERVO, IN := #tBy * #RAD2DEG, MX := #MAX_SERVO);
+
+	// Fast linearized actual plate tilt feedback for WinCC / Telemetry display
+	#PlateTiltActualX_deg := LIMIT(MN := - #MAX_TILT, IN := - (#R_C / #L_A) * #ServoActualX_deg, MX := #MAX_TILT);
+	#PlateTiltActualY_deg := LIMIT(MN := - #MAX_TILT, IN := - (#R_C / #L_A) * #ServoActualY_deg, MX := #MAX_TILT);
+END_FUNCTION_BLOCK

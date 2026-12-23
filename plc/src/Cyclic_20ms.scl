@@ -1,0 +1,291 @@
+ORGANIZATION_BLOCK "Cyclic_20ms"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      tSafeToRun : Bool;
+      tLatchedFault : Int;
+      tJustReset : Bool;
+      tErrorAck : Bool;
+      tSimResetRE : Bool;
+      tAlarmWord : Word;
+      tKpX : Real;
+      tTiX : Real;
+      tTdX : Real;
+      tKpY : Real;
+      tTiY : Real;
+      tTdY : Real;
+      tDerivA : Real;
+      tPropB : Real;
+      tTiltLim : Real;
+      tFFGain : Real;
+      tTrajState : Int;
+      tSpX : Real;
+      tSpY : Real;
+      tAxFF : Real;
+      tAyFF : Real;
+      tDWeight : Real;
+      tDWeightMode : Int;
+      tModeReq : Int;
+      tPidOutX : Real;
+      tPidOutY : Real;
+      tPidStateX : Int;
+      tPidStateY : Int;
+      tPidErrX : Bool;
+      tPidErrY : Bool;
+      tPidErrBitsX : DWord;
+      tPidErrBitsY : DWord;
+      tFfOutX : Real;
+      tFfOutY : Real;
+      tTiltX : Real;
+      tTiltY : Real;
+      tServoX : Real;
+      tServoY : Real;
+      tActTx : Real;
+      tActTy : Real;
+      tDiff : Real;
+   END_VAR
+
+   VAR CONSTANT
+      DT_S : Real := 0.02;
+      K_PLANT : Real := 122.2903;
+      RAMP_STEP : Real := 0.6;
+   END_VAR
+
+BEGIN
+	// 1. Deterministic 50 Hz cycle clock
+	"BallPlateIO_DB".Telemetry.CycleCounter := "BallPlateIO_DB".Telemetry.CycleCounter + 1;
+	"BallPlateIO_DB".Telemetry.SimTime_s := DINT_TO_REAL("BallPlateIO_DB".Telemetry.CycleCounter) * #DT_S;
+	"BallPlateIO_DB".Telemetry.HeartbeatEcho := "BallPlateIO_DB".SimSensor.SimHeartbeat;
+
+	// 2. Optional built-in standalone plant (when UseExternalSensor = FALSE)
+	IF NOT "BallPlateIO_DB".Cmd.UseExternalSensor THEN
+		"InternalPlant_DB"(
+			ResetPlant := "BallPlateIO_DB".Cmd.SimResetPulse,
+			PlateTiltCmdX_deg := "BallPlateIO_DB".Actuator.PlateTiltCmdX_deg,
+			PlateTiltCmdY_deg := "BallPlateIO_DB".Actuator.PlateTiltCmdY_deg,
+			ServoCmdX_deg := "BallPlateIO_DB".Actuator.ServoCmdX_deg,
+			ServoCmdY_deg := "BallPlateIO_DB".Actuator.ServoCmdY_deg,
+			Dt_s := #DT_S,
+			BallX_mm => "BallPlateIO_DB".SimSensor.BallX_mm,
+			BallY_mm => "BallPlateIO_DB".SimSensor.BallY_mm,
+			BallVx_mm_s => "BallPlateIO_DB".SimSensor.BallVx_mm_s,
+			BallVy_mm_s => "BallPlateIO_DB".SimSensor.BallVy_mm_s,
+			ServoActualX_deg => "BallPlateIO_DB".SimSensor.ServoActualX_deg,
+			ServoActualY_deg => "BallPlateIO_DB".SimSensor.ServoActualY_deg
+		);
+		"BallPlateIO_DB".SimSensor.BallDetected := TRUE;
+		"BallPlateIO_DB".SimSensor.SensorStatus := 0;
+	END_IF;
+
+	// 3. Safety FSM, fault latch, AlarmWord & NaN-safe parameter clamp
+	"SafetyFSM_DB"(
+		Enable := "BallPlateIO_DB".Cmd.Enable,
+		EStop := "BallPlateIO_DB".Cmd.EStop,
+		FaultReset := "BallPlateIO_DB".Cmd.FaultReset,
+		SimResetPulse := "BallPlateIO_DB".Cmd.SimResetPulse,
+		BallDetected := "BallPlateIO_DB".SimSensor.BallDetected,
+		SensorStatus := "BallPlateIO_DB".SimSensor.SensorStatus,
+		BallX_mm := "BallPlateIO_DB".SimSensor.BallX_mm,
+		BallY_mm := "BallPlateIO_DB".SimSensor.BallY_mm,
+		ServoActualX_deg := "BallPlateIO_DB".SimSensor.ServoActualX_deg,
+		ServoActualY_deg := "BallPlateIO_DB".SimSensor.ServoActualY_deg,
+		PidErrorBitsX := "BallPlateIO_DB".Telemetry.PidErrorBitsX,
+		PidErrorBitsY := "BallPlateIO_DB".Telemetry.PidErrorBitsY,
+		RawKpX := "BallPlateIO_DB".Cmd.Kp_X,
+		RawTiX := "BallPlateIO_DB".Cmd.Ti_X,
+		RawTdX := "BallPlateIO_DB".Cmd.Td_X,
+		RawKpY := "BallPlateIO_DB".Cmd.Kp_Y,
+		RawTiY := "BallPlateIO_DB".Cmd.Ti_Y,
+		RawTdY := "BallPlateIO_DB".Cmd.Td_Y,
+		RawDerivFilterA := "BallPlateIO_DB".Cmd.DerivFilterA,
+		RawPropWeightB := "BallPlateIO_DB".Cmd.PropWeightB,
+		RawTiltLimit := "BallPlateIO_DB".Cmd.TiltLimit_deg,
+		RawFFGain := "BallPlateIO_DB".Cmd.FFGain,
+		SafeToRun => #tSafeToRun,
+		LatchedFault => #tLatchedFault,
+		JustReset => #tJustReset,
+		ErrorAckPulse => #tErrorAck,
+		SimResetEdge => #tSimResetRE,
+		AlarmWord => #tAlarmWord,
+		KpX => #tKpX,
+		TiX => #tTiX,
+		TdX => #tTdX,
+		KpY => #tKpY,
+		TiY => #tTiY,
+		TdY => #tTdY,
+		DerivFilterA => #tDerivA,
+		PropWeightB => #tPropB,
+		TiltLimit => #tTiltLim,
+		FFGain => #tFFGain
+	);
+
+	// 4. Trajectory Generator (ADR-0001 origin-entry zero-bump DWeighting)
+	"TrajectoryGen_DB"(
+		Active := #tSafeToRun,
+		ResetTraj := (#tLatchedFault <> 0) OR #tJustReset OR #tSimResetRE,
+		Mode := "BallPlateIO_DB".Cmd.Mode,
+		ManualSpX_mm := "BallPlateIO_DB".Cmd.ManualSpX_mm,
+		ManualSpY_mm := "BallPlateIO_DB".Cmd.ManualSpY_mm,
+		CircleRadius_mm := "BallPlateIO_DB".Cmd.CircleRadius_mm,
+		CirclePeriod_s := "BallPlateIO_DB".Cmd.CirclePeriod_s,
+		SquareSide_mm := "BallPlateIO_DB".Cmd.SquareSide_mm,
+		SquareEdgeTime_s := "BallPlateIO_DB".Cmd.SquareEdgeTime_s,
+		Dt_s := #DT_S,
+		SystemState => #tTrajState,
+		ActiveSpX_mm => #tSpX,
+		ActiveSpY_mm => #tSpY,
+		Ax_ff_mm_s2 => #tAxFF,
+		Ay_ff_mm_s2 => #tAyFF,
+		DWeighting => #tDWeight,
+		ActiveDWeightMode => #tDWeightMode
+	);
+
+	// 5. Enforce ADR-0001 20 ms sampling & bipolar limits on native PID_Compact_X/Y
+	"PID_Compact_X".CycleTime.EnEstimation := FALSE;
+	"PID_Compact_X".CycleTime.Value := #DT_S;
+	"PID_Compact_X".Retain.CtrlParams.Cycle := #DT_S;
+	"PID_Compact_X".Config.InputPerOn := FALSE;
+	"PID_Compact_X".Config.InputLowerLimit := -250.0;
+	"PID_Compact_X".Config.InputUpperLimit := 250.0;
+	"PID_Compact_X".Config.OutputLowerLimit := - #tTiltLim;
+	"PID_Compact_X".Config.OutputUpperLimit := #tTiltLim;
+	"PID_Compact_X".Config.InvertControl := FALSE;
+	"PID_Compact_X".Retain.CtrlParams.Gain := #tKpX;
+	"PID_Compact_X".Retain.CtrlParams.Ti := #tTiX;
+	"PID_Compact_X".Retain.CtrlParams.Td := #tTdX;
+	"PID_Compact_X".Retain.CtrlParams.TdFiltRatio := #tDerivA;
+	"PID_Compact_X".Retain.CtrlParams.PWeighting := #tPropB;
+	"PID_Compact_X".Retain.CtrlParams.DWeighting := #tDWeight;
+
+	"PID_Compact_Y".CycleTime.EnEstimation := FALSE;
+	"PID_Compact_Y".CycleTime.Value := #DT_S;
+	"PID_Compact_Y".Retain.CtrlParams.Cycle := #DT_S;
+	"PID_Compact_Y".Config.InputPerOn := FALSE;
+	"PID_Compact_Y".Config.InputLowerLimit := -250.0;
+	"PID_Compact_Y".Config.InputUpperLimit := 250.0;
+	"PID_Compact_Y".Config.OutputLowerLimit := - #tTiltLim;
+	"PID_Compact_Y".Config.OutputUpperLimit := #tTiltLim;
+	"PID_Compact_Y".Config.InvertControl := FALSE;
+	"PID_Compact_Y".Retain.CtrlParams.Gain := #tKpY;
+	"PID_Compact_Y".Retain.CtrlParams.Ti := #tTiY;
+	"PID_Compact_Y".Retain.CtrlParams.Td := #tTdY;
+	"PID_Compact_Y".Retain.CtrlParams.TdFiltRatio := #tDerivA;
+	"PID_Compact_Y".Retain.CtrlParams.PWeighting := #tPropB;
+	"PID_Compact_Y".Retain.CtrlParams.DWeighting := #tDWeight;
+
+	IF #tSafeToRun AND ("BallPlateIO_DB".Cmd.Mode > 0) THEN
+		#tModeReq := 3; // Automatic
+	ELSE
+		#tModeReq := 0; // Inactive
+	END_IF;
+
+	"PID_Compact_X".Mode := #tModeReq;
+	"PID_Compact_Y".Mode := #tModeReq;
+
+	"PID_Compact_X"(
+		Setpoint := #tSpX,
+		Input := "BallPlateIO_DB".SimSensor.BallX_mm,
+		ManualEnable := FALSE,
+		ManualValue := 0.0,
+		ErrorAck := #tErrorAck,
+		Reset := (#tLatchedFault <> 0) OR #tSimResetRE,
+		ModeActivate := ("PID_Compact_X".State <> #tModeReq),
+		Output => #tPidOutX,
+		State => #tPidStateX,
+		Error => #tPidErrX,
+		ErrorBits => #tPidErrBitsX
+	);
+
+	"PID_Compact_Y"(
+		Setpoint := #tSpY,
+		Input := "BallPlateIO_DB".SimSensor.BallY_mm,
+		ManualEnable := FALSE,
+		ManualValue := 0.0,
+		ErrorAck := #tErrorAck,
+		Reset := (#tLatchedFault <> 0) OR #tSimResetRE,
+		ModeActivate := ("PID_Compact_Y".State <> #tModeReq),
+		Output => #tPidOutY,
+		State => #tPidStateY,
+		Error => #tPidErrY,
+		ErrorBits => #tPidErrBitsY
+	);
+
+	// 6. Combine PID + optional Feedforward or smoothly ramp to level in IDLE/FAULT
+	IF #tModeReq = 3 THEN
+		IF "BallPlateIO_DB".Cmd.FeedforwardEnable THEN
+			#tFfOutX := #tFFGain * #tAxFF / #K_PLANT;
+			#tFfOutY := #tFFGain * #tAyFF / #K_PLANT;
+		ELSE
+			#tFfOutX := 0.0;
+			#tFfOutY := 0.0;
+		END_IF;
+		#tTiltX := LIMIT(MN := - #tTiltLim, IN := #tPidOutX + #tFfOutX, MX := #tTiltLim);
+		#tTiltY := LIMIT(MN := - #tTiltLim, IN := #tPidOutY + #tFfOutY, MX := #tTiltLim);
+	ELSE
+		#tPidOutX := 0.0;
+		#tPidOutY := 0.0;
+		#tFfOutX := 0.0;
+		#tFfOutY := 0.0;
+		#tDiff := 0.0 - "BallPlateIO_DB".Actuator.PlateTiltCmdX_deg;
+		IF ABS(#tDiff) <= #RAMP_STEP THEN
+			#tTiltX := 0.0;
+		ELSIF #tDiff > 0.0 THEN
+			#tTiltX := "BallPlateIO_DB".Actuator.PlateTiltCmdX_deg + #RAMP_STEP;
+		ELSE
+			#tTiltX := "BallPlateIO_DB".Actuator.PlateTiltCmdX_deg - #RAMP_STEP;
+		END_IF;
+		#tDiff := 0.0 - "BallPlateIO_DB".Actuator.PlateTiltCmdY_deg;
+		IF ABS(#tDiff) <= #RAMP_STEP THEN
+			#tTiltY := 0.0;
+		ELSIF #tDiff > 0.0 THEN
+			#tTiltY := "BallPlateIO_DB".Actuator.PlateTiltCmdY_deg + #RAMP_STEP;
+		ELSE
+			#tTiltY := "BallPlateIO_DB".Actuator.PlateTiltCmdY_deg - #RAMP_STEP;
+		END_IF;
+	END_IF;
+
+	// 7. Exact R-S-S inverse kinematics -> ServoCmdX/Y
+	"Kinematics_DB"(
+		PlateTiltCmdX_deg := #tTiltX,
+		PlateTiltCmdY_deg := #tTiltY,
+		ServoActualX_deg := "BallPlateIO_DB".SimSensor.ServoActualX_deg,
+		ServoActualY_deg := "BallPlateIO_DB".SimSensor.ServoActualY_deg,
+		ServoCmdX_deg => #tServoX,
+		ServoCmdY_deg => #tServoY,
+		PlateTiltActualX_deg => #tActTx,
+		PlateTiltActualY_deg => #tActTy
+	);
+
+	// 8. Commit Actuator & Telemetry into DB100
+	"BallPlateIO_DB".Actuator.PlateTiltCmdX_deg := #tTiltX;
+	"BallPlateIO_DB".Actuator.PlateTiltCmdY_deg := #tTiltY;
+	"BallPlateIO_DB".Actuator.ServoCmdX_deg := #tServoX;
+	"BallPlateIO_DB".Actuator.ServoCmdY_deg := #tServoY;
+	"BallPlateIO_DB".Actuator.PidOutX_deg := #tPidOutX;
+	"BallPlateIO_DB".Actuator.PidOutY_deg := #tPidOutY;
+	"BallPlateIO_DB".Actuator.FfOutX_deg := #tFfOutX;
+	"BallPlateIO_DB".Actuator.FfOutY_deg := #tFfOutY;
+
+	IF #tLatchedFault <> 0 THEN
+		"BallPlateIO_DB".Telemetry.SystemState := #tLatchedFault;
+	ELSIF #tModeReq = 3 THEN
+		"BallPlateIO_DB".Telemetry.SystemState := #tTrajState;
+	ELSE
+		"BallPlateIO_DB".Telemetry.SystemState := 0;
+	END_IF;
+	"BallPlateIO_DB".Telemetry.PidStateX := #tPidStateX;
+	"BallPlateIO_DB".Telemetry.PidStateY := #tPidStateY;
+	"BallPlateIO_DB".Telemetry.ActiveDWeightMode := #tDWeightMode;
+	"BallPlateIO_DB".Telemetry.ActiveSpX_mm := #tSpX;
+	"BallPlateIO_DB".Telemetry.ActiveSpY_mm := #tSpY;
+	"BallPlateIO_DB".Telemetry.ErrX_mm := #tSpX - "BallPlateIO_DB".SimSensor.BallX_mm;
+	"BallPlateIO_DB".Telemetry.ErrY_mm := #tSpY - "BallPlateIO_DB".SimSensor.BallY_mm;
+	"BallPlateIO_DB".Telemetry.ErrNorm_mm := SQRT(
+		SQR("BallPlateIO_DB".Telemetry.ErrX_mm) + SQR("BallPlateIO_DB".Telemetry.ErrY_mm)
+	);
+	"BallPlateIO_DB".Telemetry.PidErrorBitsX := #tPidErrBitsX;
+	"BallPlateIO_DB".Telemetry.PidErrorBitsY := #tPidErrBitsY;
+	"BallPlateIO_DB".Telemetry.PlateTiltActualX_deg := #tActTx;
+	"BallPlateIO_DB".Telemetry.PlateTiltActualY_deg := #tActTy;
+	"BallPlateIO_DB".Telemetry.AlarmWord := #tAlarmWord;
+END_ORGANIZATION_BLOCK

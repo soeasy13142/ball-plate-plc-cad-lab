@@ -1,0 +1,102 @@
+DATA_BLOCK "BallPlateIO_DB"
+{ S7_Optimized_Access := 'FALSE' }
+VERSION : 0.1
+NON_RETAIN
+   STRUCT
+      Cmd : Struct
+         Enable : Bool;
+         EStop : Bool;
+         FaultReset : Bool;
+         FeedforwardEnable : Bool;
+         TuningApplyPulse : Bool;
+         UseExternalSensor : Bool;
+         SimResetPulse : Bool;
+         ResCmdBit7 : Bool;
+         ResCmdByte1 : Byte;
+         Mode : Int;
+         ManualSpX_mm : Real;
+         ManualSpY_mm : Real;
+         CircleRadius_mm : Real;
+         CirclePeriod_s : Real;
+         SquareSide_mm : Real;
+         SquareEdgeTime_s : Real;
+         Kp_X : Real;
+         Ti_X : Real;
+         Td_X : Real;
+         Kp_Y : Real;
+         Ti_Y : Real;
+         Td_Y : Real;
+         DerivFilterA : Real;
+         PropWeightB : Real;
+         TiltLimit_deg : Real;
+         FFGain : Real;
+         CmdReserved : DInt;
+      END_STRUCT;
+      SimSensor : Struct
+         BallDetected : Bool;
+         ResSensBit1 : Bool;
+         ResSensBit2 : Bool;
+         ResSensBit3 : Bool;
+         ResSensBit4 : Bool;
+         ResSensBit5 : Bool;
+         ResSensBit6 : Bool;
+         ResSensBit7 : Bool;
+         ResSensByte1 : Byte;
+         SensorStatus : Int;
+         BallX_mm : Real;
+         BallY_mm : Real;
+         BallVx_mm_s : Real;
+         BallVy_mm_s : Real;
+         ServoActualX_deg : Real;
+         ServoActualY_deg : Real;
+         SimHeartbeat : DInt;
+      END_STRUCT;
+      Actuator : Struct
+         PlateTiltCmdX_deg : Real;
+         PlateTiltCmdY_deg : Real;
+         ServoCmdX_deg : Real;
+         ServoCmdY_deg : Real;
+         PidOutX_deg : Real;
+         PidOutY_deg : Real;
+         FfOutX_deg : Real;
+         FfOutY_deg : Real;
+      END_STRUCT;
+      Telemetry : Struct
+         SystemState : Int;
+         PidStateX : Int;
+         PidStateY : Int;
+         ActiveDWeightMode : Int;
+         ActiveSpX_mm : Real;
+         ActiveSpY_mm : Real;
+         ErrX_mm : Real;
+         ErrY_mm : Real;
+         ErrNorm_mm : Real;
+         SimTime_s : Real;
+         PidErrorBitsX : DWord;
+         PidErrorBitsY : DWord;
+         CycleCounter : DInt;
+         PlateTiltActualX_deg : Real;
+         PlateTiltActualY_deg : Real;
+         AlarmWord : Word;
+         ResTelPad : Int;
+         HeartbeatEcho : DInt;
+      END_STRUCT;
+   END_STRUCT;
+
+BEGIN
+   Cmd.CircleRadius_mm := 80.0;
+   Cmd.CirclePeriod_s := 8.0;
+   Cmd.SquareSide_mm := 140.0;
+   Cmd.SquareEdgeTime_s := 3.0;
+   Cmd.Kp_X := 0.13;
+   Cmd.Ti_X := 45.0;
+   Cmd.Td_X := 0.48;
+   Cmd.Kp_Y := 0.13;
+   Cmd.Ti_Y := 45.0;
+   Cmd.Td_Y := 0.48;
+   Cmd.DerivFilterA := 0.1;
+   Cmd.PropWeightB := 1.0;
+   Cmd.TiltLimit_deg := 15.0;
+   Cmd.FFGain := 1.0;
+   SimSensor.BallDetected := TRUE;
+END_DATA_BLOCK

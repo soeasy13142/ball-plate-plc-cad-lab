@@ -1,0 +1,232 @@
+FUNCTION_BLOCK "FB_SafetyFSM"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT
+      Enable : Bool;
+      EStop : Bool;
+      FaultReset : Bool;
+      SimResetPulse : Bool;
+      BallDetected : Bool;
+      SensorStatus : Int;
+      BallX_mm : Real;
+      BallY_mm : Real;
+      ServoActualX_deg : Real;
+      ServoActualY_deg : Real;
+      PidErrorBitsX : DWord;
+      PidErrorBitsY : DWord;
+      RawKpX : Real;
+      RawTiX : Real;
+      RawTdX : Real;
+      RawKpY : Real;
+      RawTiY : Real;
+      RawTdY : Real;
+      RawDerivFilterA : Real;
+      RawPropWeightB : Real;
+      RawTiltLimit : Real;
+      RawFFGain : Real;
+   END_VAR
+
+   VAR_OUTPUT
+      SafeToRun : Bool;
+      LatchedFault : Int;
+      JustReset : Bool;
+      ErrorAckPulse : Bool;
+      SimResetEdge : Bool;
+      AlarmWord : Word;
+      KpX : Real;
+      TiX : Real;
+      TdX : Real;
+      KpY : Real;
+      TiY : Real;
+      TdY : Real;
+      DerivFilterA : Real;
+      PropWeightB : Real;
+      TiltLimit : Real;
+      FFGain : Real;
+   END_VAR
+
+   VAR
+      sFaultCode : Int := 0;
+      sPrevFaultReset : Bool := FALSE;
+      sPrevSimReset : Bool := FALSE;
+   END_VAR
+
+   VAR_TEMP
+      tFaultResetRE : Bool;
+      tBallOff : Bool;
+      tTiltFault : Bool;
+      tBallSafeReset : Bool;
+      tAlarm : Word;
+   END_VAR
+
+BEGIN
+	// Rising-edge detection
+	#tFaultResetRE := #FaultReset AND NOT #sPrevFaultReset;
+	#sPrevFaultReset := #FaultReset;
+
+	#SimResetEdge := #SimResetPulse AND NOT #sPrevSimReset;
+	#sPrevSimReset := #SimResetPulse;
+
+	IF #SimResetEdge THEN
+		#sFaultCode := 0;
+	END_IF;
+
+	// Safe NaN/Inf-proof parameter clamping (Review Focus #1)
+	IF NOT (#RawKpX >= -1.0E9 AND #RawKpX <= 1.0E9) THEN
+		#KpX := 0.13;
+	ELSIF #RawKpX < 0.005 THEN
+		#KpX := 0.005;
+	ELSIF #RawKpX > 1.0 THEN
+		#KpX := 1.0;
+	ELSE
+		#KpX := #RawKpX;
+	END_IF;
+
+	IF NOT (#RawTiX >= -1.0E9 AND #RawTiX <= 1.0E9) THEN
+		#TiX := 45.0;
+	ELSIF #RawTiX <= 0.0 THEN
+		#TiX := 0.0;
+	ELSIF #RawTiX < 1.0 THEN
+		#TiX := 1.0;
+	ELSIF #RawTiX > 200.0 THEN
+		#TiX := 200.0;
+	ELSE
+		#TiX := #RawTiX;
+	END_IF;
+
+	IF NOT (#RawTdX >= -1.0E9 AND #RawTdX <= 1.0E9) THEN
+		#TdX := 0.48;
+	ELSIF #RawTdX < 0.0 THEN
+		#TdX := 0.0;
+	ELSIF #RawTdX > 3.0 THEN
+		#TdX := 3.0;
+	ELSE
+		#TdX := #RawTdX;
+	END_IF;
+
+	IF NOT (#RawKpY >= -1.0E9 AND #RawKpY <= 1.0E9) THEN
+		#KpY := 0.13;
+	ELSIF #RawKpY < 0.005 THEN
+		#KpY := 0.005;
+	ELSIF #RawKpY > 1.0 THEN
+		#KpY := 1.0;
+	ELSE
+		#KpY := #RawKpY;
+	END_IF;
+
+	IF NOT (#RawTiY >= -1.0E9 AND #RawTiY <= 1.0E9) THEN
+		#TiY := 45.0;
+	ELSIF #RawTiY <= 0.0 THEN
+		#TiY := 0.0;
+	ELSIF #RawTiY < 1.0 THEN
+		#TiY := 1.0;
+	ELSIF #RawTiY > 200.0 THEN
+		#TiY := 200.0;
+	ELSE
+		#TiY := #RawTiY;
+	END_IF;
+
+	IF NOT (#RawTdY >= -1.0E9 AND #RawTdY <= 1.0E9) THEN
+		#TdY := 0.48;
+	ELSIF #RawTdY < 0.0 THEN
+		#TdY := 0.0;
+	ELSIF #RawTdY > 3.0 THEN
+		#TdY := 3.0;
+	ELSE
+		#TdY := #RawTdY;
+	END_IF;
+
+	IF NOT (#RawDerivFilterA >= -1.0E9 AND #RawDerivFilterA <= 1.0E9) THEN
+		#DerivFilterA := 0.10;
+	ELSIF #RawDerivFilterA < 0.05 THEN
+		#DerivFilterA := 0.05;
+	ELSIF #RawDerivFilterA > 1.0 THEN
+		#DerivFilterA := 1.0;
+	ELSE
+		#DerivFilterA := #RawDerivFilterA;
+	END_IF;
+
+	IF NOT (#RawPropWeightB >= -1.0E9 AND #RawPropWeightB <= 1.0E9) THEN
+		#PropWeightB := 1.0;
+	ELSIF #RawPropWeightB < 0.0 THEN
+		#PropWeightB := 0.0;
+	ELSIF #RawPropWeightB > 1.0 THEN
+		#PropWeightB := 1.0;
+	ELSE
+		#PropWeightB := #RawPropWeightB;
+	END_IF;
+
+	IF NOT (#RawTiltLimit >= -1.0E9 AND #RawTiltLimit <= 1.0E9) THEN
+		#TiltLimit := 15.0;
+	ELSIF #RawTiltLimit < 1.0 THEN
+		#TiltLimit := 1.0;
+	ELSIF #RawTiltLimit > 15.0 THEN
+		#TiltLimit := 15.0;
+	ELSE
+		#TiltLimit := #RawTiltLimit;
+	END_IF;
+
+	IF NOT (#RawFFGain >= -1.0E9 AND #RawFFGain <= 1.0E9) THEN
+		#FFGain := 1.0;
+	ELSIF #RawFFGain < 0.0 THEN
+		#FFGain := 0.0;
+	ELSIF #RawFFGain > 1.5 THEN
+		#FFGain := 1.5;
+	ELSE
+		#FFGain := #RawFFGain;
+	END_IF;
+
+	// Fault detection (priority: ESTOP 99 > BALL_OFF 90 > TILT_LIMIT 91)
+	#tBallOff := (NOT #BallDetected) OR (ABS(#BallX_mm) > 175.0) OR (ABS(#BallY_mm) > 175.0);
+	#tTiltFault := (ABS(#ServoActualX_deg) > 55.0) OR (ABS(#ServoActualY_deg) > 55.0) OR (#SensorStatus <> 0);
+
+	IF #EStop THEN
+		#sFaultCode := 99;
+	ELSIF #tBallOff THEN
+		IF #sFaultCode <> 99 THEN
+			#sFaultCode := 90;
+		END_IF;
+	ELSIF #tTiltFault THEN
+		IF (#sFaultCode <> 99) AND (#sFaultCode <> 90) THEN
+			#sFaultCode := 91;
+		END_IF;
+	END_IF;
+
+	// Manual FaultReset rising edge clears latch only when all fault sources are cleared
+	#JustReset := FALSE;
+	#ErrorAckPulse := FALSE;
+	#tBallSafeReset := #BallDetected AND (ABS(#BallX_mm) <= 150.0) AND (ABS(#BallY_mm) <= 150.0);
+
+	IF (#sFaultCode <> 0) AND #tFaultResetRE AND (NOT #EStop) AND #tBallSafeReset AND (NOT #tTiltFault) THEN
+		#sFaultCode := 0;
+		#JustReset := TRUE;
+		#ErrorAckPulse := TRUE;
+	ELSIF #tFaultResetRE THEN
+		#ErrorAckPulse := TRUE;
+	END_IF;
+
+	// Assemble discrete AlarmWord for WinCC Alarm View
+	#tAlarm := 16#0000;
+	IF #EStop OR (#sFaultCode = 99) THEN
+		#tAlarm := #tAlarm OR 16#0001;
+	END_IF;
+	IF #tBallOff OR (#sFaultCode = 90) THEN
+		#tAlarm := #tAlarm OR 16#0002;
+	END_IF;
+	IF #tTiltFault OR (#sFaultCode = 91) THEN
+		#tAlarm := #tAlarm OR 16#0004;
+	END_IF;
+	IF #PidErrorBitsX <> 16#00000000 THEN
+		#tAlarm := #tAlarm OR 16#0008;
+	END_IF;
+	IF #PidErrorBitsY <> 16#00000000 THEN
+		#tAlarm := #tAlarm OR 16#0010;
+	END_IF;
+	IF #SensorStatus <> 0 THEN
+		#tAlarm := #tAlarm OR 16#0020;
+	END_IF;
+
+	#LatchedFault := #sFaultCode;
+	#AlarmWord := #tAlarm;
+	#SafeToRun := (#sFaultCode = 0) AND (NOT #JustReset) AND (NOT #FaultReset) AND #Enable;
+END_FUNCTION_BLOCK
