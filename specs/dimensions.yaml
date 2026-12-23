@@ -53,7 +53,7 @@ plate:
   software_ball_off_limit_mm: 175.0
   physical_ball_center_limit_mm: 187.5     # 200.0 - 12.5
   material: "6061 Alloy"
-  measured_mass_kg: 3.45   # Task 6 SolidWorks GetMassProperties 回填校核
+  measured_mass_kg: 4.1835       # Task 6 SolidWorks GetMassProperties 实测值 (6061 Alloy)
 
 ball:
   diameter_mm: 25.0
@@ -86,3 +86,5 @@ cad_mate_drivers:
   ball_x_dist: "Ball_X_Dist"               # 250.0 + x_mm (62.5..437.5 mm，恒正)
   ball_z_dist: "Ball_Z_Dist"               # 250.0 - y_mm (62.5..437.5 mm，恒正)
   ball_ref_offset_mm: 250.0
+  plate_tilt_x_sign: -1
+  plate_tilt_y_sign: 1

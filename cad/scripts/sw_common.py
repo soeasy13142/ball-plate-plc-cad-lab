@@ -63,6 +63,10 @@ def connect_sw(visible: bool = True) -> Any:
     """Attach to running SolidWorks 2026 or launch a new COM instance."""
     sw = win32com.client.Dispatch("SldWorks.Application")
     sw.Visible = visible
+    try:
+        sw.UserControl = True
+    except Exception:
+        pass
     return sw
 
 
@@ -266,7 +270,7 @@ def get_mass_properties(model: Any) -> dict[str, float]:
     com = com_get(mp, "CenterOfMass")
     # PrincipalMomentsOfInertia returns [Ixx, Iyy, Izz] in kg*m^2
     pmi = com_get(mp, "PrincipalMomentsOfInertia")
-    return {
+    res = {
         "mass_kg": mass_kg,
         "volume_m3": vol_m3,
         "com_x_mm": float(com[0]) * 1000.0,
@@ -276,3 +280,7 @@ def get_mass_properties(model: Any) -> dict[str, float]:
         "I2_kg_mm2": float(pmi[1]) * 1e6,
         "I3_kg_mm2": float(pmi[2]) * 1e6,
     }
+    del mp
+    import gc
+    gc.collect()
+    return res
