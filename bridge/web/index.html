@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>双自由度球板平衡系统 — L2 实时数字孪生与示波控制台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" id="connDot"></span>
+      <div>
+        <h1>2-DOF Ball-and-Plate Digital Twin</h1>
+        <p class="subtitle">S7-1500 OB30 (50 Hz) · Dual PID_Compact · RK4 Plant (200 Hz) · SolidWorks 2026 COM</p>
+      </div>
+    </div>
+    <div class="kpi-ribbon">
+      <div class="kpi"><span class="k">STATE</span><span class="v" id="kpiState">IDLE (0)</span></div>
+      <div class="kpi"><span class="k">|ERR|</span><span class="v" id="kpiErr">0.00 mm</span></div>
+      <div class="kpi"><span class="k">OB30 CYCLE</span><span class="v" id="kpiCycle">0</span></div>
+      <div class="kpi"><span class="k">S7 RTT</span><span class="v" id="kpiRtt">0.00 ms</span></div>
+      <div class="kpi"><span class="k">SW COM</span><span class="v" id="kpiSw">OFF</span></div>
+      <div class="kpi"><span class="k">PID X / Y</span><span class="v" id="kpiPid">0 / 0</span></div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Panel 1: 60 FPS 3D Digital Twin Viewport -->
+    <section class="card panel-3d">
+      <div class="card-head">
+        <h2>3D 机构孪生视图（1:1 SolidWorks 网格）</h2>
+        <div class="head-badges">
+          <span class="badge" id="badgeRenderer">3D Loading…</span>
+          <span class="badge" id="badgeAngles">θ=(0.0°, 0.0°) β=(0.0°, 0.0°)</span>
+        </div>
+      </div>
+      <div id="viewport3d" class="viewport-3d"></div>
+    </section>
+
+    <!-- Panel 2: Dual High-Rate Oscilloscopes f(x) & f(t) -->
+    <section class="card panel-scopes">
+      <div class="card-head">
+        <h2>实时示波器 — f(x) 平面轨迹尾迹 &amp; f(t) 超调曲线</h2>
+        <div class="head-actions">
+          <button class="btn-sm" id="btnClearTrail">清空尾迹</button>
+          <button class="btn-sm" id="btnExportCsv">导出 CSV</button>
+        </div>
+      </div>
+      <div class="scopes-grid">
+        <div class="scope-box">
+          <div class="scope-label">f(x) 球板二维轨迹 (±200 mm 工作区 / ±175 mm 安全限)</div>
+          <canvas id="canvasXY" width="440" height="440"></canvas>
+        </div>
+        <div class="scope-box">
+          <div class="scope-label">f(t) 目标 vs 实测超调 &amp; 倾角输出 (最近 12 s)</div>
+          <canvas id="canvasFT" width="540" height="440"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 3: Industrial Control & Online PID_Compact Tuning Console -->
+    <aside class="card panel-controls">
+      <div class="card-head">
+        <h2>控制模式与在线 PID 调参</h2>
+        <span class="badge" id="badgeAlarm">ALARM: 0x0000</span>
+      </div>
+
+      <div class="ctrl-group">
+        <label class="group-title">运行模式（PLC 内部轨迹发生器）</label>
+        <div class="mode-grid">
+          <button class="mode-btn active" data-mode="0">IDLE (0)</button>
+          <button class="mode-btn" data-mode="1">定点 (1)</button>
+          <button class="mode-btn" data-mode="2">画圆 (2)</button>
+          <button class="mode-btn" data-mode="3">画方 (3)</button>
+        </div>
+        <div class="toggle-row">
+          <label class="switch"><input type="checkbox" id="chkEnable" /><span>系统使能 Enable</span></label>
+          <label class="switch"><input type="checkbox" id="chkFF" /><span>加速度前馈 FF</span></label>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <label class="group-title">定点目标 (mm) &amp; 快捷阶跃</label>
+        <div class="input-row">
+          <label>SP X <input type="number" id="inSpX" value="80" min="-140" max="140" step="5" /></label>
+          <label>SP Y <input type="number" id="inSpY" value="60" min="-140" max="140" step="5" /></label>
+          <button class="btn-primary" id="btnApplySp">下发</button>
+        </div>
+        <div class="preset-row">
+          <button class="btn-sm sp-preset" data-x="0" data-y="0">(0, 0)</button>
+          <button class="btn-sm sp-preset" data-x="80" data-y="60">(80, 60)</button>
+          <button class="btn-sm sp-preset" data-x="-80" data-y="60">(-80, 60)</button>
+          <button class="btn-sm sp-preset" data-x="80" data-y="-60">(80, -60)</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <label class="group-title">在线 PID_Compact 参数（X/Y 同步下发）</label>
+        <div class="input-grid-2">
+          <label>Kp <input type="number" id="inKp" value="0.13" min="0.005" max="1.0" step="0.01" /></label>
+          <label>Ti (s) <input type="number" id="inTi" value="45.0" min="0" max="200" step="1" /></label>
+          <label>Td (s) <input type="number" id="inTd" value="0.48" min="0" max="3.0" step="0.02" /></label>
+          <label>TiltLim (°) <input type="number" id="inTiltLim" value="15.0" min="1" max="15" step="0.5" /></label>
+        </div>
+        <div class="preset-row">
+          <button class="btn-sm pid-preset" data-kp="0.16" data-ti="45" data-td="0.22">欠阻尼</button>
+          <button class="btn-sm pid-preset" data-kp="0.13" data-ti="45" data-td="0.48">标称最优</button>
+          <button class="btn-sm pid-preset" data-kp="0.10" data-ti="60" data-td="0.65">过阻尼</button>
+          <button class="btn-primary" id="btnApplyPid">应用 PID</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <label class="group-title">非理想因素与外扰注入</label>
+        <div class="toggle-row">
+          <label class="switch"><input type="checkbox" id="chkNoise" /><span>测量噪声 ±0.3 mm</span></label>
+          <label class="switch"><input type="checkbox" id="chkBias" /><span>零偏倾斜 ±0.2°</span></label>
+        </div>
+        <div class="preset-row">
+          <button class="btn-warn" id="btnImpulseX">脉冲外扰 +150 mm/s (X)</button>
+          <button class="btn-warn" id="btnImpulseY">脉冲外扰 +150 mm/s (Y)</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group safety-group">
+        <label class="group-title">工业安全联锁</label>
+        <div class="safety-row">
+          <button class="btn-estop" id="btnEstop">急停 E-STOP</button>
+          <button class="btn-reset" id="btnFaultReset">故障复位</button>
+          <button class="btn-sm" id="btnSimReset">钢球回中</button>
+        </div>
+      </div>
+
+      <div id="toast" class="toast"></div>
+    </aside>
+  </main>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
