@@ -1,0 +1,10 @@
+# Local CAD mesh / render / video exports (reproducible via cad/scripts/export_meshes.py)
+cad/exports/
+*.glb
+*.STL
+*.stl
+*.mp4
+*.avi
+*.gif
+__pycache__/
+.pytest_cache/
