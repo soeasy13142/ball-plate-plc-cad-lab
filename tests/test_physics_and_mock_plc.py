@@ -293,3 +293,68 @@ def test_offline_tc06_safety_latches_smooth_ramp_and_reset() -> None:
     cmd.fault_reset = True
     _, tel_restored = plc.step_ob30(cmd, s_safe, dt=0.020)
     assert tel_restored.system_state == STATE_IDLE
+
+
+def test_review_critical_fixes_bumpless_exit_sim_reset_hysteresis_nan_and_mode9() -> None:
+    """Regression tests for Pro Code Review Critical #2, #3, #4, #5."""
+    import pytest
+    from bridge.kinematics import LinkageGeometry
+    from bridge.protocol import ALARM_SENSOR_FAULT, STATE_FAULT_TILT_LIMIT, SimSensorData
+
+    # Critical #2: CIRCLE -> SETPOINT must NOT produce a full-scale DWeighting derivative kick (> 3.0 deg)
+    phy = BallPlatePhysics(PhysicsConfig(), LinkageGeometry())
+    plc = MockBallPlatePLC()
+    cmd = CmdData(enable=True, mode=2, feedforward_enable=True, circle_radius_mm=80.0, circle_period_s=8.0)
+    prev_ux, prev_uy = 0.0, 0.0
+    for k in range(250):  # 5.0 s -> well onto circle at nonzero SP
+        act, tel = plc.step_ob30(cmd, phy.read_sensor(k), dt=0.020)
+        for _ in range(4):
+            phy.step(act.servo_cmd_x_deg, act.servo_cmd_y_deg, dt=0.005)
+        prev_ux, prev_uy = act.plate_tilt_cmd_x_deg, act.plate_tilt_cmd_y_deg
+    assert math.hypot(tel.active_sp_x_mm, tel.active_sp_y_mm) > 50.0
+
+    cmd.mode = 1
+    cmd.manual_sp_x_mm = tel.active_sp_x_mm
+    cmd.manual_sp_y_mm = tel.active_sp_y_mm
+    max_jump = 0.0
+    for k in range(250, 380):  # watch full reverse-homing + DWeighting transition
+        act, _ = plc.step_ob30(cmd, phy.read_sensor(k), dt=0.020)
+        max_jump = max(
+            max_jump,
+            abs(act.plate_tilt_cmd_x_deg - prev_ux),
+            abs(act.plate_tilt_cmd_y_deg - prev_uy),
+        )
+        prev_ux, prev_uy = act.plate_tilt_cmd_x_deg, act.plate_tilt_cmd_y_deg
+        for _ in range(4):
+            phy.step(act.servo_cmd_x_deg, act.servo_cmd_y_deg, dt=0.005)
+    assert max_jump <= 3.0, f"CIRCLE -> SETPOINT single-cycle kick too large: {max_jump:.3f} deg"
+
+    # Critical #3: SimResetPulse MUST NOT bypass FAULT_BALL_OFF hysteresis band (150 < 160 <= 175 mm)
+    plc3 = MockBallPlatePLC()
+    cmd3 = CmdData(enable=True, mode=1, manual_sp_x_mm=0.0, manual_sp_y_mm=0.0)
+    _, tel_trip = plc3.step_ob30(cmd3, SimSensorData(ball_detected=True, ball_x_mm=180.0), dt=0.020)
+    assert tel_trip.system_state == STATE_FAULT_BALL_OFF
+    cmd3.sim_reset_pulse = True
+    _, tel_bypass = plc3.step_ob30(cmd3, SimSensorData(ball_detected=True, ball_x_mm=160.0), dt=0.020)
+    assert tel_bypass.system_state == STATE_FAULT_BALL_OFF
+
+    # Critical #4: NaN sensor input MUST trip fault + ALARM_SENSOR_FAULT and level safely
+    plc4 = MockBallPlatePLC()
+    cmd4 = CmdData(enable=True, mode=1, manual_sp_x_mm=50.0, manual_sp_y_mm=0.0)
+    act_nan, tel_nan = plc4.step_ob30(cmd4, SimSensorData(ball_detected=True, ball_x_mm=float("nan")), dt=0.020)
+    assert tel_nan.system_state == STATE_FAULT_TILT_LIMIT
+    assert (tel_nan.alarm_word & ALARM_SENSOR_FAULT) != 0
+    assert abs(act_nan.plate_tilt_cmd_x_deg) <= 0.65
+
+    with pytest.raises(ValueError):
+        phy.step(float("nan"), 0.0, dt=0.005)
+    with pytest.raises(ValueError):
+        phy.inject_impulse(float("inf"), 0.0)
+
+    # Critical #5: Out-of-range Cmd.Mode = 9 stays IDLE with PID inactive
+    plc5 = MockBallPlatePLC()
+    cmd5 = CmdData(enable=True, mode=9, manual_sp_x_mm=80.0)
+    act5, tel5 = plc5.step_ob30(cmd5, SimSensorData(ball_detected=True, ball_x_mm=0.0), dt=0.020)
+    assert tel5.system_state == STATE_IDLE
+    assert tel5.pid_state_x == 0
+    assert act5.plate_tilt_cmd_x_deg == 0.0

@@ -11,16 +11,19 @@ from bridge.plc_client import MockPLCClient
 from bridge.web_server import create_app
 
 
-def _make_client() -> tuple[TestClient, CoSimEngine]:
+def _make_client(export_dir: Path | None = None) -> tuple[TestClient, CoSimEngine]:
     plc = MockPLCClient()
     plc.connect()
     engine = CoSimEngine(plc=plc)
-    app = create_app(engine=engine, auto_start_engine=False)
+    kwargs = {"engine": engine, "auto_start_engine": False}
+    if export_dir is not None:
+        kwargs["export_dir"] = export_dir
+    app = create_app(**kwargs)
     return TestClient(app), engine
 
 
 def test_web_static_root_state_cmd_disturbance_safety_and_csv(tmp_path: Path) -> None:
-    client, engine = _make_client()
+    client, engine = _make_client(export_dir=tmp_path)
     try:
         r_root = client.get("/")
         assert r_root.status_code == 200
@@ -62,10 +65,17 @@ def test_web_static_root_state_cmd_disturbance_safety_and_csv(tmp_path: Path) ->
         assert r_saf.status_code == 200
         assert r_saf.json()["cmd"]["estop"] is True
 
-        # CSV export
-        r_csv = client.post("/api/export-csv", json={"filename": str(tmp_path / "web_trace.csv")})
+        # Safe basename CSV export inside configured export_dir
+        r_csv = client.post("/api/export-csv", json={"filename": "web_trace.csv"})
         assert r_csv.status_code == 200
-        assert Path(r_csv.json()["path"]).exists()
+        exported = Path(r_csv.json()["path"])
+        assert exported.exists()
+        assert exported.resolve().is_relative_to(tmp_path.resolve())
+
+        # Critical #1: reject absolute paths, path traversal, and non-.csv extensions
+        for bad_name in (str(tmp_path / "abs.csv"), "../escape.csv", "sub/nested.csv", "evil.py"):
+            r_bad = client.post("/api/export-csv", json={"filename": bad_name})
+            assert r_bad.status_code == 400, f"Expected 400 for {bad_name!r}, got {r_bad.status_code}"
     finally:
         engine.plc.disconnect()
 

@@ -203,6 +203,7 @@ class CoSimEngine:
         self._stop_evt = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_error: str | None = None
+        self._pulse_clears: dict[str, int] = {}
 
     def add_listener(self, cb: Callable[[dict[str, Any]], None]) -> None:
         with self._lock:
@@ -221,8 +222,12 @@ class CoSimEngine:
         with self._lock:
             return list(self._trace)
 
-    def send_cmd(self, patch: dict[str, Any]) -> CmdData:
-        """Merge validated patch into current PLC Cmd and write ONLY bytes 0..71."""
+    def send_cmd(self, patch: dict[str, Any], auto_clear_ticks: int = 0) -> CmdData:
+        """Merge validated patch into current PLC Cmd and write ONLY bytes 0..71.
+
+        If auto_clear_ticks > 0, pulse bits set True in patch (fault_reset, sim_reset_pulse,
+        tuning_apply_pulse) are automatically cleared server-side after that many OB30 ticks.
+        """
         unknown = set(patch.keys()) - _CMD_FIELDS
         if unknown:
             raise ValueError(f"Unknown Cmd fields: {sorted(unknown)}")
@@ -237,16 +242,25 @@ class CoSimEngine:
                     raise ValueError(f"Field '{k}' must be finite, got {v!r}")
                 updated_dict[k] = v
             cmd = CmdData(**updated_dict)
-            if cmd.sim_reset_pulse:
-                self.physics.reset()
+            sim_reset_rising = cmd.sim_reset_pulse and not cur.sim_reset_pulse
             self.plc.write_cmd(cmd)
             self._last_snapshot.cmd = cmd
+            if sim_reset_rising:
+                self.physics.reset()
+            if auto_clear_ticks > 0:
+                for pulse_key in ("fault_reset", "sim_reset_pulse", "tuning_apply_pulse"):
+                    if patch.get(pulse_key) is True:
+                        self._pulse_clears[pulse_key] = int(auto_clear_ticks)
             return cmd
 
-    def set_non_idealities(self, noise_enabled: bool, bias_enabled: bool) -> None:
+    def set_non_idealities(
+        self, noise_enabled: bool | None = None, bias_enabled: bool | None = None
+    ) -> None:
         with self._lock:
-            self.physics.config.noise_enabled = bool(noise_enabled)
-            self.physics.config.bias_enabled = bool(bias_enabled)
+            if noise_enabled is not None:
+                self.physics.config.noise_enabled = bool(noise_enabled)
+            if bias_enabled is not None:
+                self.physics.config.bias_enabled = bool(bias_enabled)
 
     def inject_disturbance(self, dvx_mm_s: float, dvy_mm_s: float) -> None:
         if not (math.isfinite(dvx_mm_s) and math.isfinite(dvy_mm_s)):
@@ -272,6 +286,17 @@ class CoSimEngine:
                 self.physics.reset()
             self._prev_sim_reset = snap.cmd.sim_reset_pulse
             self._last_snapshot = snap
+
+            # Server-side auto-clear for one-shot web pulses (eliminates fragile browser setTimeout)
+            if self._pulse_clears:
+                to_clear: dict[str, bool] = {}
+                for k in list(self._pulse_clears.keys()):
+                    self._pulse_clears[k] -= 1
+                    if self._pulse_clears[k] <= 0:
+                        del self._pulse_clears[k]
+                        to_clear[k] = False
+                if to_clear:
+                    self.send_cmd(to_clear)
 
             sample = TraceSample(
                 t_s=round(st.sim_time_s, 4),
@@ -312,8 +337,9 @@ class CoSimEngine:
                     )
                 )
                 sw_stats = sw_ref.get_stats()
-                self._metrics.sw_fps = float(sw_stats.get("fps", 0.0))
-                self._metrics.sw_mean_ms = float(sw_stats.get("mean_ms", 0.0))
+                with self._lock:
+                    self._metrics.sw_fps = float(sw_stats.get("fps", 0.0))
+                    self._metrics.sw_mean_ms = float(sw_stats.get("mean_ms", 0.0))
             except Exception:
                 pass
 

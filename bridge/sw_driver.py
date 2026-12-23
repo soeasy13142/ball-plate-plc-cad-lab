@@ -290,11 +290,11 @@ class AsyncSolidWorksDriver:
                     with self._cond:
                         self._frames_rendered += 1
                         self._rebuild_ms.append(dt_ms)
-                        self._last_rendered_pose = pose
-                        if not ok:
-                            self._last_error = "EditRebuild3 returned False"
-                        else:
+                        if ok:
+                            self._last_rendered_pose = pose
                             self._last_error = None
+                        else:
+                            self._last_error = "EditRebuild3 returned False"
                 except Exception as exc:
                     with self._cond:
                         self._last_error = repr(exc)

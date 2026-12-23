@@ -129,3 +129,33 @@ def test_sw_driver_deadband_skips_idle_and_clamps_out_of_range() -> None:
         assert bz_m == pytest.approx(0.4375, abs=1e-4)
     finally:
         drv.stop()
+
+
+def test_sw_driver_does_not_skip_retry_after_failed_rebuild() -> None:
+    """Important #11: failed rebuild must NOT update _last_rendered_pose."""
+
+    class _FlakyBackend(_FakeSWBackend):
+        def __init__(self) -> None:
+            super().__init__()
+            self.attempts = 0
+
+        def apply_pose_and_rebuild(self, tx, ty, bx, bz) -> bool:
+            self.attempts += 1
+            super().apply_pose_and_rebuild(tx, ty, bx, bz)
+            return self.attempts >= 2  # Fail first, succeed second
+
+    backend = _FlakyBackend()
+    drv = AsyncSolidWorksDriver(backend=backend)
+    drv.start()
+    try:
+        _wait_until(lambda: "activate_model_tab" in backend.call_order)
+        p = SWPose(theta_x_deg=5.0, theta_y_deg=0.0, beta_x_deg=0.0, beta_y_deg=0.0, ball_x_mm=20.0, ball_y_mm=0.0)
+        drv.submit_pose(p)
+        _wait_until(lambda: backend.attempts == 1)
+        # Re-submitting identical pose must retry (NOT deadband-skipped) because attempt 1 returned False
+        drv.submit_pose(p)
+        _wait_until(lambda: backend.attempts == 2)
+        assert drv.get_stats()["idle_skipped"] == 0
+        assert drv.get_stats()["last_error"] is None
+    finally:
+        drv.stop()

@@ -30,6 +30,9 @@ VERSION : 0.1
       sSpY : Real := 0.0;
       sDWeight : Real := 0.0;
       sHomingActive : Bool := FALSE;
+      sHomingTargetDW : Real := 1.0;
+      sSpRampActive : Bool := FALSE;
+      sSpRampTime : Real := 0.0;
       sHomeTime : Real := 0.0;
       sHomeStartX : Real := 0.0;
       sHomeStartY : Real := 0.0;
@@ -67,15 +70,19 @@ VERSION : 0.1
       TWO_PI : Real := 6.28318531;
       HOME_BLEND_S : Real := 1.0;
       ENTRY_RAMP_S : Real := 1.5;
+      SP_RAMP_S : Real := 0.8;
    END_VAR
 
 BEGIN
-	IF #ResetTraj OR (NOT #Active) OR (#Mode = 0) THEN
+	IF #ResetTraj OR (NOT #Active) OR (#Mode < 1) OR (#Mode > 3) THEN
 		#sPrevMode := 0;
 		#sSpX := 0.0;
 		#sSpY := 0.0;
 		#sDWeight := 0.0;
 		#sHomingActive := FALSE;
+		#sHomingTargetDW := 1.0;
+		#sSpRampActive := FALSE;
+		#sSpRampTime := 0.0;
 		#sHomeTime := 0.0;
 		#sTrajTime := 0.0;
 		#SystemState := 0;
@@ -88,19 +95,45 @@ BEGIN
 		RETURN;
 	END_IF;
 
-	// Clamp trajectory parameters safely
-	#tManX := LIMIT(MN := -140.0, IN := #ManualSpX_mm, MX := 140.0);
-	#tManY := LIMIT(MN := -140.0, IN := #ManualSpY_mm, MX := 140.0);
-	#tRad := LIMIT(MN := 10.0, IN := #CircleRadius_mm, MX := 140.0);
-	#tPer := LIMIT(MN := 3.0, IN := #CirclePeriod_s, MX := 30.0);
-	#tSide := LIMIT(MN := 20.0, IN := #SquareSide_mm, MX := 240.0);
-	#tEdge := LIMIT(MN := 1.5, IN := #SquareEdgeTime_s, MX := 15.0);
+	// NaN/Inf-safe parameter clamping (Critical #4)
+	IF (#ManualSpX_mm >= -1.0E6) AND (#ManualSpX_mm <= 1.0E6) THEN
+		#tManX := LIMIT(MN := -140.0, IN := #ManualSpX_mm, MX := 140.0);
+	ELSE
+		#tManX := 0.0;
+	END_IF;
+	IF (#ManualSpY_mm >= -1.0E6) AND (#ManualSpY_mm <= 1.0E6) THEN
+		#tManY := LIMIT(MN := -140.0, IN := #ManualSpY_mm, MX := 140.0);
+	ELSE
+		#tManY := 0.0;
+	END_IF;
+	IF (#CircleRadius_mm >= -1.0E6) AND (#CircleRadius_mm <= 1.0E6) THEN
+		#tRad := LIMIT(MN := 10.0, IN := #CircleRadius_mm, MX := 140.0);
+	ELSE
+		#tRad := 80.0;
+	END_IF;
+	IF (#CirclePeriod_s >= -1.0E6) AND (#CirclePeriod_s <= 1.0E6) THEN
+		#tPer := LIMIT(MN := 3.0, IN := #CirclePeriod_s, MX := 30.0);
+	ELSE
+		#tPer := 8.0;
+	END_IF;
+	IF (#SquareSide_mm >= -1.0E6) AND (#SquareSide_mm <= 1.0E6) THEN
+		#tSide := LIMIT(MN := 20.0, IN := #SquareSide_mm, MX := 240.0);
+	ELSE
+		#tSide := 140.0;
+	END_IF;
+	IF (#SquareEdgeTime_s >= -1.0E6) AND (#SquareEdgeTime_s <= 1.0E6) THEN
+		#tEdge := LIMIT(MN := 1.5, IN := #SquareEdgeTime_s, MX := 15.0);
+	ELSE
+		#tEdge := 3.0;
+	END_IF;
 
-	// Mode transition: ADR-0001 zero-bump origin-entry rule before switching DWeighting -> 1.0
+	// Mode transition: bidirectional ADR-0001 zero-bump origin-entry rule for DWeighting 0 <-> 1 (Critical #2)
 	IF #Mode <> #sPrevMode THEN
 		IF (#Mode = 2) OR (#Mode = 3) THEN
+			#sSpRampActive := FALSE;
 			IF SQRT(SQR(#sSpX) + SQR(#sSpY)) > 1.0 THEN
 				#sHomingActive := TRUE;
+				#sHomingTargetDW := 1.0;
 				#sHomeTime := 0.0;
 				#sHomeStartX := #sSpX;
 				#sHomeStartY := #sSpY;
@@ -109,30 +142,26 @@ BEGIN
 				#sDWeight := 1.0;
 			END_IF;
 			#sTrajTime := 0.0;
-		ELSE
-			#sHomingActive := FALSE;
-			#sDWeight := 0.0;
+		ELSIF #Mode = 1 THEN
+			IF (#sDWeight >= 0.5) AND (SQRT(SQR(#sSpX) + SQR(#sSpY)) > 1.0) THEN
+				#sHomingActive := TRUE;
+				#sHomingTargetDW := 0.0;
+				#sSpRampActive := TRUE;
+				#sSpRampTime := 0.0;
+				#sHomeTime := 0.0;
+				#sHomeStartX := #sSpX;
+				#sHomeStartY := #sSpY;
+			ELSE
+				#sHomingActive := FALSE;
+				#sSpRampActive := FALSE;
+				#sDWeight := 0.0;
+			END_IF;
 			#sTrajTime := 0.0;
 		END_IF;
 		#sPrevMode := #Mode;
 	END_IF;
 
-	// Mode 1: Setpoint / Step (c = 0.0)
-	IF #Mode = 1 THEN
-		#sSpX := #tManX;
-		#sSpY := #tManY;
-		#sDWeight := 0.0;
-		#SystemState := 20;
-		#ActiveSpX_mm := #sSpX;
-		#ActiveSpY_mm := #sSpY;
-		#Ax_ff_mm_s2 := 0.0;
-		#Ay_ff_mm_s2 := 0.0;
-		#DWeighting := 0.0;
-		#ActiveDWeightMode := 0;
-		RETURN;
-	END_IF;
-
-	// Smooth origin homing phase before switching c -> 1.0 at SP = (0, 0)
+	// Smooth origin homing phase before flipping DWeighting at SP = (0, 0)
 	IF #sHomingActive THEN
 		#sHomeTime := #sHomeTime + #Dt_s;
 		#tU := LIMIT(MN := 0.0, IN := #sHomeTime / #HOME_BLEND_S, MX := 1.0);
@@ -143,8 +172,9 @@ BEGIN
 			#sHomingActive := FALSE;
 			#sSpX := 0.0;
 			#sSpY := 0.0;
-			#sDWeight := 1.0;
+			#sDWeight := #sHomingTargetDW;
 			#sTrajTime := 0.0;
+			#sSpRampTime := 0.0;
 		END_IF;
 		#SystemState := 10;
 		#ActiveSpX_mm := #sSpX;
@@ -157,6 +187,32 @@ BEGIN
 		ELSE
 			#ActiveDWeightMode := 0;
 		END_IF;
+		RETURN;
+	END_IF;
+
+	// Mode 1: Setpoint / Step (c = 0.0; cosine entry ramp only after leaving CIRCLE/SQUARE)
+	IF #Mode = 1 THEN
+		#sDWeight := 0.0;
+		IF #sSpRampActive THEN
+			#sSpRampTime := #sSpRampTime + #Dt_s;
+			#tU := LIMIT(MN := 0.0, IN := #sSpRampTime / #SP_RAMP_S, MX := 1.0);
+			#tS := 0.5 * (1.0 - COS(#PI_VAL * #tU));
+			#sSpX := #tManX * #tS;
+			#sSpY := #tManY * #tS;
+			IF #tU >= 1.0 THEN
+				#sSpRampActive := FALSE;
+			END_IF;
+		ELSE
+			#sSpX := #tManX;
+			#sSpY := #tManY;
+		END_IF;
+		#SystemState := 20;
+		#ActiveSpX_mm := #sSpX;
+		#ActiveSpY_mm := #sSpY;
+		#Ax_ff_mm_s2 := 0.0;
+		#Ay_ff_mm_s2 := 0.0;
+		#DWeighting := 0.0;
+		#ActiveDWeightMode := 0;
 		RETURN;
 	END_IF;
 

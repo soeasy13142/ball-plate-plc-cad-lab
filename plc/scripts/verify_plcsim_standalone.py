@@ -115,10 +115,7 @@ def verify_standalone(host: str, rack: int = 0, slot: int = 1) -> dict:
         cmd.estop = False
         cmd.enable = False
         cmd.mode = 0
-        cmd.sim_reset_pulse = True
-        _write_cmd(client, cmd)
-        time.sleep(0.08)
-        cmd.sim_reset_pulse = False
+        # Verify FaultReset alone clears FAULT_ESTOP without masking via sim_reset_pulse
         cmd.fault_reset = True
         _write_cmd(client, cmd)
         time.sleep(0.08)

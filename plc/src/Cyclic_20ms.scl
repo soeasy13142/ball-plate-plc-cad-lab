@@ -43,6 +43,8 @@ VERSION : 0.1
       tActTx : Real;
       tActTy : Real;
       tDiff : Real;
+      tModeActX : Bool;
+      tModeActY : Bool;
    END_VAR
 
    VAR CONSTANT
@@ -173,7 +175,8 @@ BEGIN
 	"PID_Compact_Y".Retain.CtrlParams.PWeighting := #tPropB;
 	"PID_Compact_Y".Retain.CtrlParams.DWeighting := #tDWeight;
 
-	IF #tSafeToRun AND ("BallPlateIO_DB".Cmd.Mode > 0) THEN
+	// Critical #5: restrict active PID mode strictly to Mode in [1..3]
+	IF #tSafeToRun AND ("BallPlateIO_DB".Cmd.Mode >= 1) AND ("BallPlateIO_DB".Cmd.Mode <= 3) THEN
 		#tModeReq := 3; // Automatic
 	ELSE
 		#tModeReq := 0; // Inactive
@@ -182,6 +185,10 @@ BEGIN
 	"PID_Compact_X".Mode := #tModeReq;
 	"PID_Compact_Y".Mode := #tModeReq;
 
+	// Important #7: generate alternating rising edges on ModeActivate whenever State <> tModeReq
+	#tModeActX := ("PID_Compact_X".State <> #tModeReq) AND ((("BallPlateIO_DB".Telemetry.CycleCounter MOD 2) = 1));
+	#tModeActY := ("PID_Compact_Y".State <> #tModeReq) AND ((("BallPlateIO_DB".Telemetry.CycleCounter MOD 2) = 1));
+
 	"PID_Compact_X"(
 		Setpoint := #tSpX,
 		Input := "BallPlateIO_DB".SimSensor.BallX_mm,
@@ -189,7 +196,7 @@ BEGIN
 		ManualValue := 0.0,
 		ErrorAck := #tErrorAck,
 		Reset := (#tLatchedFault <> 0) OR #tSimResetRE,
-		ModeActivate := ("PID_Compact_X".State <> #tModeReq),
+		ModeActivate := #tModeActX,
 		Output => #tPidOutX,
 		State => #tPidStateX,
 		Error => #tPidErrX,
@@ -203,15 +210,15 @@ BEGIN
 		ManualValue := 0.0,
 		ErrorAck := #tErrorAck,
 		Reset := (#tLatchedFault <> 0) OR #tSimResetRE,
-		ModeActivate := ("PID_Compact_Y".State <> #tModeReq),
+		ModeActivate := #tModeActY,
 		Output => #tPidOutY,
 		State => #tPidStateY,
 		Error => #tPidErrY,
 		ErrorBits => #tPidErrBitsY
 	);
 
-	// 6. Combine PID + optional Feedforward or smoothly ramp to level in IDLE/FAULT
-	IF #tModeReq = 3 THEN
+	// 6. Combine PID + optional Feedforward (gated on PidState=3 and no PID error) or smoothly ramp to level
+	IF (#tModeReq = 3) AND (#tPidStateX = 3) AND (NOT #tPidErrX) AND (#tPidStateY = 3) AND (NOT #tPidErrY) THEN
 		IF "BallPlateIO_DB".Cmd.FeedforwardEnable THEN
 			#tFfOutX := #tFFGain * #tAxFF / #K_PLANT;
 			#tFfOutY := #tFFGain * #tAyFF / #K_PLANT;

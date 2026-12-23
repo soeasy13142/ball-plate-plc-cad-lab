@@ -246,9 +246,24 @@ document.getElementById("chkEnable").addEventListener("change", (e) => {
 document.getElementById("chkFF").addEventListener("change", (e) => {
   apiPost("/api/cmd", { feedforward_enable: e.target.checked });
 });
+function readFiniteInput(id, label) {
+  const raw = String(document.getElementById(id).value || "").trim();
+  if (raw === "") {
+    toast(`无效输入：${label} 不能为空`, true);
+    return null;
+  }
+  const v = Number(raw);
+  if (!Number.isFinite(v)) {
+    toast(`无效输入：${label} 必须为有限数字`, true);
+    return null;
+  }
+  return v;
+}
+
 document.getElementById("btnApplySp").addEventListener("click", async () => {
-  const x = Number(document.getElementById("inSpX").value);
-  const y = Number(document.getElementById("inSpY").value);
+  const x = readFiniteInput("inSpX", "SP X");
+  const y = readFiniteInput("inSpY", "SP Y");
+  if (x === null || y === null) return;
   const r = await apiPost("/api/cmd", { enable: true, mode: 1, manual_sp_x_mm: x, manual_sp_y_mm: y });
   if (r) toast(`阶跃目标已下发: (${x}, ${y}) mm`);
 });
@@ -272,10 +287,11 @@ document.querySelectorAll(".pid-preset").forEach((btn) => {
   });
 });
 document.getElementById("btnApplyPid").addEventListener("click", async () => {
-  const kp = Number(document.getElementById("inKp").value);
-  const ti = Number(document.getElementById("inTi").value);
-  const td = Number(document.getElementById("inTd").value);
-  const tl = Number(document.getElementById("inTiltLim").value);
+  const kp = readFiniteInput("inKp", "Kp");
+  const ti = readFiniteInput("inTi", "Ti");
+  const td = readFiniteInput("inTd", "Td");
+  const tl = readFiniteInput("inTiltLim", "TiltLim");
+  if (kp === null || ti === null || td === null || tl === null) return;
   const r = await apiPost("/api/tuning", { kp_x: kp, ti_x: ti, td_x: td, kp_y: kp, ti_y: ti, td_y: td, tilt_limit_deg: tl });
   if (r) toast(`在线 PID 下发成功: Kp=${kp}, Ti=${ti}, Td=${td}, Lim=${tl}°`);
 });
@@ -294,20 +310,20 @@ document.getElementById("btnImpulseY").addEventListener("click", async () => {
   if (r) toast("已注入 Y 轴外扰脉冲 +150 mm/s");
 });
 document.getElementById("btnEstop").addEventListener("click", async () => {
-  const cur = !!(lastState && lastState.cmd && lastState.cmd.estop);
-  await apiPost("/api/safety", { estop: !cur });
-  toast(!cur ? "急停已触发 (E-STOP)" : "急停已释放，请点击故障复位");
+  const r = await apiPost("/api/safety", { estop: true });
+  if (r) toast("急停已锁存 (E-STOP) — 需点击「故障复位」解除");
 });
 document.getElementById("btnFaultReset").addEventListener("click", async () => {
-  await apiPost("/api/safety", { estop: false, fault_reset: true });
-  setTimeout(() => apiPost("/api/safety", { fault_reset: false }), 120);
-  toast("故障复位脉冲已发送");
+  const r = await apiPost("/api/safety", { estop: false, fault_reset: true });
+  if (r) toast("故障复位脉冲已下发（服务端自动清除脉冲位）");
 });
 document.getElementById("btnSimReset").addEventListener("click", async () => {
-  await apiPost("/api/safety", { sim_reset: true });
-  setTimeout(() => apiPost("/api/safety", { sim_reset: false }), 120);
-  trailXY.length = 0;
-  toast("钢球已重置回板中心 (0, 0)");
+  const r = await apiPost("/api/safety", { sim_reset: true });
+  if (r) {
+    trailXY.length = 0;
+    historyFT.length = 0;
+    toast("钢球已重置回板中心 (0, 0)");
+  }
 });
 document.getElementById("btnClearTrail").addEventListener("click", () => {
   trailXY.length = 0;

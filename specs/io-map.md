@@ -18,7 +18,7 @@
 | `0.1` | `Cmd.EStop` | `Bool` | `FALSE` | `TRUE` 立即锁存 `FAULT_ESTOP (99)` 并受控归平 |
 | `0.2` | `Cmd.FaultReset` | `Bool` | `FALSE` | 上升沿在故障源消除后复位故障锁存回 `IDLE` |
 | `0.3` | `Cmd.FeedforwardEnable` | `Bool` | `FALSE` | `TRUE` 叠加解析轨迹加速度前馈 `Ax_ff / K_plant` |
-| `0.4` | `Cmd.TuningApplyPulse` | `Bool` | `FALSE` | 上升沿应用新 `Kp/Ti/Td/TiltLimit` 参数组（连续在线更新亦平滑限幅） |
+| `0.4` | `Cmd.TuningApplyPulse` | `Bool` | `FALSE` | 可选调参确认标志位（`Kp/Ti/Td/TiltLimit` 在每拍 `OB30` 经安全钳位后直接连续生效，以同时兼容 WinCC Basic I/O 域直接编辑与 Web 面板下发） |
 | `0.5` | `Cmd.UseExternalSensor` | `Bool` | `FALSE` | `TRUE`=外部 `bridge/physics.py` 注入 `SimSensor`；`FALSE`=PLC 内置 `FB_InternalPlant` 自测 |
 | `0.6` | `Cmd.SimResetPulse` | `Bool` | `FALSE` | 上升沿复位内置仿真器与轨迹时间至中心 `(0, 0)` |
 | `0.7` | `Cmd.ResCmdBit7` | `Bool` | `FALSE` | 预留位 |

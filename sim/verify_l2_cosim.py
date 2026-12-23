@@ -217,15 +217,15 @@ def _plot_disturbance_and_tuning(
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.8))
     t0 = imp_samples[0].t_s
     ax1.plot([s.t_s - t0 for s in imp_samples], [s.ball_x for s in imp_samples], color="#ef4444", lw=2.0, label="Ball X (mm)")
-    ax1.axhline(2.0, color="#10b981", ls="--", lw=1.0, label="±2 mm recovery band")
-    ax1.axhline(-2.0, color="#10b981", ls="--", lw=1.0)
+    ax1.axhline(1.5, color="#10b981", ls="--", lw=1.0, label="±1.5 mm recovery band")
+    ax1.axhline(-1.5, color="#10b981", ls="--", lw=1.0)
     ax1.set_xlabel("Time since +150 mm/s impulse (s)")
     ax1.set_ylabel("Ball X (mm)")
     ax1.set_title(f"TC-04 Impulse Recovery | Peak={imp_kpi['peak_x_mm']:.1f} mm, Rec={imp_kpi['recovery_s']:.2f} s")
     ax1.grid(True, alpha=0.3)
     ax1.legend()
 
-    colors = {"underdamped": "#f59e0b", "nominal": "#10b981", "overdamped": "#3b82f6"}
+    colors = {"underdamped": "#f59e0b", "lightly_damped": "#3b82f6", "nominal": "#10b981"}
     for label, tr in tune_traces.items():
         tt0 = tr[0].t_s
         ax2.plot([s.t_s - tt0 for s in tr], [s.ball_x for s in tr], color=colors[label], lw=1.9, label=label)
@@ -329,7 +329,7 @@ def run_acceptance(host: str, use_sw: bool, backend: str = "plcsim") -> dict[str
         imp_tr = _run_realtime_steps(engine, 5.0, realtime)
         t0_i = imp_tr[0].t_s
         peak_x = max(abs(s.ball_x) for s in imp_tr)
-        outside = [s.t_s - t0_i for s in imp_tr if abs(s.ball_x) > 2.0]
+        outside = [s.t_s - t0_i for s in imp_tr if abs(s.ball_x) > 1.5]
         rec_s = outside[-1] if outside else 0.0
         tc04_kpi = {
             "peak_x_mm": round(peak_x, 3),
@@ -346,8 +346,8 @@ def run_acceptance(host: str, use_sw: bool, backend: str = "plcsim") -> dict[str
         print("[TC-05] Running Online PID_Compact Tuning Comparison ...", flush=True)
         presets = [
             ("underdamped", 0.16, 45.0, 0.22),
+            ("lightly_damped", 0.15, 45.0, 0.28),
             ("nominal", 0.13, 45.0, 0.48),
-            ("overdamped", 0.10, 60.0, 0.65),
         ]
         tune_traces: dict[str, list[TraceSample]] = {}
         tune_mp: dict[str, float] = {}
@@ -461,7 +461,11 @@ def run_acceptance(host: str, use_sw: bool, backend: str = "plcsim") -> dict[str
         assert kpi_on["track_rmse_mm"] <= 2.5 and kpi_on["contour_rmse_mm"] <= 2.5, f"TC-02 FF ON fail: {kpi_on}"
         assert kpi_sq["corner_overshoot_mm"] <= 12.0 and kpi_sq["mid_edge_track_err_mm"] <= 3.5 and kpi_sq["mid_edge_contour_err_mm"] <= 3.0, f"TC-03 fail: {kpi_sq}"
         assert tc04_kpi["no_ball_off"] and tc04_kpi["recovery_s"] <= 3.0, f"TC-04 fail: {tc04_kpi}"
-        assert tune_mp["underdamped"] > tune_mp["nominal"] and max_tune_bump <= 3.0 and tune_err_bits == 0, f"TC-05 fail: {results['TC-05']}"
+        assert (
+            tune_mp["underdamped"] > tune_mp["lightly_damped"] > tune_mp["nominal"]
+            and max_tune_bump <= 3.0
+            and tune_err_bits == 0
+        ), f"TC-05 fail: {results['TC-05']}"
         assert all(v if isinstance(v, bool) else v <= 0.05 for v in results["TC-06"].values()), f"TC-06 fail: {results['TC-06']}"
         assert results["s7_rtt"]["rtt_mean_ms"] < 5.0, f"S7 RTT gate fail: {results['s7_rtt']}"
         if use_sw:

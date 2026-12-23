@@ -101,6 +101,8 @@ class BallPlatePhysics:
         return self.state
 
     def inject_impulse(self, dvx_mm_s: float, dvy_mm_s: float) -> None:
+        if not (math.isfinite(dvx_mm_s) and math.isfinite(dvy_mm_s)):
+            raise ValueError(f"Impulse velocity must be finite, got ({dvx_mm_s!r}, {dvy_mm_s!r})")
         self.state.vx_mm_s += float(dvx_mm_s)
         self.state.vy_mm_s += float(dvy_mm_s)
 
@@ -155,6 +157,10 @@ class BallPlatePhysics:
         return b_cur, db_cur
 
     def step(self, beta_cmd_x_deg: float, beta_cmd_y_deg: float, dt: float = 0.005) -> BallPlateState:
+        if not (math.isfinite(beta_cmd_x_deg) and math.isfinite(beta_cmd_y_deg) and math.isfinite(dt) and dt > 0.0):
+            raise ValueError(
+                f"step inputs must be finite with dt>0, got ({beta_cmd_x_deg!r}, {beta_cmd_y_deg!r}, dt={dt!r})"
+            )
         st = self.state
         cfg = self.config
 

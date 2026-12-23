@@ -53,6 +53,7 @@ VERSION : 0.1
 
    VAR_TEMP
       tFaultResetRE : Bool;
+      tSensorNaN : Bool;
       tBallOff : Bool;
       tTiltFault : Bool;
       tBallSafeReset : Bool;
@@ -67,9 +68,7 @@ BEGIN
 	#SimResetEdge := #SimResetPulse AND NOT #sPrevSimReset;
 	#sPrevSimReset := #SimResetPulse;
 
-	IF #SimResetEdge THEN
-		#sFaultCode := 0;
-	END_IF;
+	// Critical #3: SimResetPulse MUST NOT clear latched faults (requires FaultReset + safe conditions)
 
 	// Safe NaN/Inf-proof parameter clamping (Review Focus #1)
 	IF NOT (#RawKpX >= -1.0E9 AND #RawKpX <= 1.0E9) THEN
@@ -177,8 +176,13 @@ BEGIN
 	END_IF;
 
 	// Fault detection (priority: ESTOP 99 > BALL_OFF 90 > TILT_LIMIT 91)
+	// Critical #4: explicit finite guards so IEEE-754 NaN/Inf trips sensor fault cleanly
+	#tSensorNaN := NOT ((#BallX_mm >= -1.0E6) AND (#BallX_mm <= 1.0E6)
+		AND (#BallY_mm >= -1.0E6) AND (#BallY_mm <= 1.0E6)
+		AND (#ServoActualX_deg >= -1.0E6) AND (#ServoActualX_deg <= 1.0E6)
+		AND (#ServoActualY_deg >= -1.0E6) AND (#ServoActualY_deg <= 1.0E6));
 	#tBallOff := (NOT #BallDetected) OR (ABS(#BallX_mm) > 175.0) OR (ABS(#BallY_mm) > 175.0);
-	#tTiltFault := (ABS(#ServoActualX_deg) > 55.0) OR (ABS(#ServoActualY_deg) > 55.0) OR (#SensorStatus <> 0);
+	#tTiltFault := #tSensorNaN OR (ABS(#ServoActualX_deg) > 55.0) OR (ABS(#ServoActualY_deg) > 55.0) OR (#SensorStatus <> 0);
 
 	IF #EStop THEN
 		#sFaultCode := 99;
@@ -195,7 +199,7 @@ BEGIN
 	// Manual FaultReset rising edge clears latch only when all fault sources are cleared
 	#JustReset := FALSE;
 	#ErrorAckPulse := FALSE;
-	#tBallSafeReset := #BallDetected AND (ABS(#BallX_mm) <= 150.0) AND (ABS(#BallY_mm) <= 150.0);
+	#tBallSafeReset := (NOT #tSensorNaN) AND #BallDetected AND (ABS(#BallX_mm) <= 150.0) AND (ABS(#BallY_mm) <= 150.0);
 
 	IF (#sFaultCode <> 0) AND #tFaultResetRE AND (NOT #EStop) AND #tBallSafeReset AND (NOT #tTiltFault) THEN
 		#sFaultCode := 0;
@@ -222,7 +226,7 @@ BEGIN
 	IF #PidErrorBitsY <> 16#00000000 THEN
 		#tAlarm := #tAlarm OR 16#0010;
 	END_IF;
-	IF #SensorStatus <> 0 THEN
+	IF (#SensorStatus <> 0) OR #tSensorNaN THEN
 		#tAlarm := #tAlarm OR 16#0020;
 	END_IF;
 

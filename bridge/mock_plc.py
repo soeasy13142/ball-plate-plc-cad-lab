@@ -43,6 +43,12 @@ def _clamp(v: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, v))
 
 
+def _safe_finite(v: float, default: float, lo: float, hi: float) -> float:
+    if not math.isfinite(v):
+        return default
+    return _clamp(v, lo, hi)
+
+
 def _slew_toward(cur: float, target: float, max_step: float) -> float:
     diff = target - cur
     if abs(diff) <= max_step:
@@ -124,6 +130,9 @@ class MockBallPlatePLC:
         self._sp_y: float = 0.0
         self._dweight: float = 0.0
         self._homing_active: bool = False
+        self._homing_target_dweight: float = 1.0
+        self._sp_ramp_active: bool = False
+        self._sp_ramp_t: float = 0.0
         self._home_t: float = 0.0
         self._home_start_x: float = 0.0
         self._home_start_y: float = 0.0
@@ -132,12 +141,14 @@ class MockBallPlatePLC:
     def reset_internal(self) -> None:
         self._pid_x.reset()
         self._pid_y.reset()
-        self._fault_code = 0
         self._prev_mode = 0
         self._sp_x = 0.0
         self._sp_y = 0.0
         self._dweight = 0.0
         self._homing_active = False
+        self._homing_target_dweight = 1.0
+        self._sp_ramp_active = False
+        self._sp_ramp_t = 0.0
         self._home_t = 0.0
         self._traj_t = 0.0
 
@@ -145,19 +156,20 @@ class MockBallPlatePLC:
         self, mode: int, cmd: CmdData, dt: float
     ) -> tuple[int, float, float, float, float, float]:
         """Return (system_state, sp_x, sp_y, ax_ff_mm_s2, ay_ff_mm_s2, dweight)."""
-        man_x = _clamp(cmd.manual_sp_x_mm, -140.0, 140.0)
-        man_y = _clamp(cmd.manual_sp_y_mm, -140.0, 140.0)
-        rad = _clamp(cmd.circle_radius_mm, 10.0, 140.0)
-        c_per = _clamp(cmd.circle_period_s, 3.0, 30.0)
-        side = _clamp(cmd.square_side_mm, 20.0, 240.0)
-        s_edge = _clamp(cmd.square_edge_time_s, 1.5, 15.0)
+        man_x = _safe_finite(cmd.manual_sp_x_mm, 0.0, -140.0, 140.0)
+        man_y = _safe_finite(cmd.manual_sp_y_mm, 0.0, -140.0, 140.0)
+        rad = _safe_finite(cmd.circle_radius_mm, 80.0, 10.0, 140.0)
+        c_per = _safe_finite(cmd.circle_period_s, 8.0, 3.0, 30.0)
+        side = _safe_finite(cmd.square_side_mm, 140.0, 20.0, 240.0)
+        s_edge = _safe_finite(cmd.square_edge_time_s, 3.0, 1.5, 15.0)
 
-        # Detect mode transition
+        # Detect mode transition (bidirectional zero-bump origin-entry rule for DWeighting 0 <-> 1!)
         if mode != self._prev_mode:
             if mode in (2, 3):
-                # Enter homing first if setpoint not at origin (guarantees c: 0->1 at SP=(0,0)!)
+                self._sp_ramp_active = False
                 if math.hypot(self._sp_x, self._sp_y) > 1.0:
                     self._homing_active = True
+                    self._homing_target_dweight = 1.0
                     self._home_t = 0.0
                     self._home_start_x = self._sp_x
                     self._home_start_y = self._sp_y
@@ -165,17 +177,29 @@ class MockBallPlatePLC:
                     self._homing_active = False
                     self._dweight = 1.0
                 self._traj_t = 0.0
+            elif mode == 1:
+                if self._dweight >= 0.5 and math.hypot(self._sp_x, self._sp_y) > 1.0:
+                    # Smoothly blend SP -> (0,0) while keeping c=1.0, flip c->0.0 at (0,0), then ramp to ManualSp
+                    self._homing_active = True
+                    self._homing_target_dweight = 0.0
+                    self._sp_ramp_active = True
+                    self._sp_ramp_t = 0.0
+                    self._home_t = 0.0
+                    self._home_start_x = self._sp_x
+                    self._home_start_y = self._sp_y
+                else:
+                    self._homing_active = False
+                    self._sp_ramp_active = False
+                    self._dweight = 0.0
+                self._traj_t = 0.0
             else:
                 self._homing_active = False
+                self._sp_ramp_active = False
                 self._dweight = 0.0
                 self._traj_t = 0.0
             self._prev_mode = mode
 
-        if mode == 1:
-            self._dweight = 0.0
-            return STATE_SETPOINT, man_x, man_y, 0.0, 0.0, 0.0
-
-        # Handle smooth return to origin before switching c -> 1.0
+        # Handle smooth return to origin before switching DWeighting at SP = (0, 0)
         if self._homing_active:
             self._home_t += dt
             u = min(1.0, self._home_t / HOME_BLEND_S)
@@ -185,10 +209,22 @@ class MockBallPlatePLC:
             spy = self._home_start_y * w
             if u >= 1.0:
                 self._homing_active = False
-                self._dweight = 1.0
+                self._dweight = self._homing_target_dweight
                 self._traj_t = 0.0
-                return STATE_HOMING, 0.0, 0.0, 0.0, 0.0, 1.0
+                self._sp_ramp_t = 0.0
+                return STATE_HOMING, 0.0, 0.0, 0.0, 0.0, self._dweight
             return STATE_HOMING, spx, spy, 0.0, 0.0, self._dweight
+
+        if mode == 1:
+            self._dweight = 0.0
+            if self._sp_ramp_active:
+                self._sp_ramp_t += dt
+                u = min(1.0, self._sp_ramp_t / 0.8)
+                s = 0.5 * (1.0 - math.cos(math.pi * u))
+                if u >= 1.0:
+                    self._sp_ramp_active = False
+                return STATE_SETPOINT, man_x * s, man_y * s, 0.0, 0.0, 0.0
+            return STATE_SETPOINT, man_x, man_y, 0.0, 0.0, 0.0
 
         self._dweight = 1.0
         self._traj_t += dt
@@ -253,15 +289,28 @@ class MockBallPlatePLC:
             self.reset_internal()
 
         # Evaluate fault conditions (priority: ESTOP > BALL_OFF > TILT_LIMIT)
+        # Critical #4: NaN/Inf sensor inputs MUST trip fault + ALARM_SENSOR_FAULT
+        sensor_nan = not (
+            math.isfinite(sensor.ball_x_mm)
+            and math.isfinite(sensor.ball_y_mm)
+            and math.isfinite(sensor.servo_actual_x_deg)
+            and math.isfinite(sensor.servo_actual_y_deg)
+        )
+        safe_bx = sensor.ball_x_mm if math.isfinite(sensor.ball_x_mm) else 0.0
+        safe_by = sensor.ball_y_mm if math.isfinite(sensor.ball_y_mm) else 0.0
+        safe_sx = sensor.servo_actual_x_deg if math.isfinite(sensor.servo_actual_x_deg) else 0.0
+        safe_sy = sensor.servo_actual_y_deg if math.isfinite(sensor.servo_actual_y_deg) else 0.0
+
         estop_active = bool(cmd.estop)
         ball_off_active = (
             (not sensor.ball_detected)
-            or abs(sensor.ball_x_mm) > BALL_OFF_TRIP_MM
-            or abs(sensor.ball_y_mm) > BALL_OFF_TRIP_MM
+            or (math.isfinite(sensor.ball_x_mm) and abs(sensor.ball_x_mm) > BALL_OFF_TRIP_MM)
+            or (math.isfinite(sensor.ball_y_mm) and abs(sensor.ball_y_mm) > BALL_OFF_TRIP_MM)
         )
         tilt_limit_active = (
-            abs(sensor.servo_actual_x_deg) > SERVO_FAULT_TRIP_DEG
-            or abs(sensor.servo_actual_y_deg) > SERVO_FAULT_TRIP_DEG
+            sensor_nan
+            or abs(safe_sx) > SERVO_FAULT_TRIP_DEG
+            or abs(safe_sy) > SERVO_FAULT_TRIP_DEG
             or sensor.sensor_status != 0
         )
 
@@ -275,7 +324,7 @@ class MockBallPlatePLC:
                 self._fault_code = STATE_FAULT_BALL_OFF
         elif tilt_limit_active:
             alarm_word |= ALARM_TILT_LIMIT
-            if sensor.sensor_status != 0:
+            if sensor.sensor_status != 0 or sensor_nan:
                 alarm_word |= ALARM_SENSOR_FAULT
             if self._fault_code not in (STATE_FAULT_ESTOP, STATE_FAULT_BALL_OFF):
                 self._fault_code = STATE_FAULT_TILT_LIMIT
@@ -287,12 +336,15 @@ class MockBallPlatePLC:
             alarm_word |= ALARM_BALL_OFF
         elif self._fault_code == STATE_FAULT_TILT_LIMIT:
             alarm_word |= ALARM_TILT_LIMIT
+            if sensor.sensor_status != 0 or sensor_nan:
+                alarm_word |= ALARM_SENSOR_FAULT
 
         # Manual FaultReset rising edge clears latch only once all sources are safe
         ball_safe_for_reset = (
-            sensor.ball_detected
-            and abs(sensor.ball_x_mm) <= BALL_SAFE_RESET_MM
-            and abs(sensor.ball_y_mm) <= BALL_SAFE_RESET_MM
+            (not sensor_nan)
+            and sensor.ball_detected
+            and abs(safe_bx) <= BALL_SAFE_RESET_MM
+            and abs(safe_by) <= BALL_SAFE_RESET_MM
         )
         just_reset = False
         if (
@@ -308,19 +360,20 @@ class MockBallPlatePLC:
             self._pid_y.reset()
             self._prev_mode = 0
             self._homing_active = False
+            self._sp_ramp_active = False
             just_reset = True
 
-        # Clamp all controller tuning inputs safely
-        kp_x = _clamp(cmd.kp_x, 0.005, 1.0)
-        ti_x = 0.0 if cmd.ti_x <= 0.0 else _clamp(cmd.ti_x, 1.0, 200.0)
-        td_x = _clamp(cmd.td_x, 0.0, 3.0)
-        kp_y = _clamp(cmd.kp_y, 0.005, 1.0)
-        ti_y = 0.0 if cmd.ti_y <= 0.0 else _clamp(cmd.ti_y, 1.0, 200.0)
-        td_y = _clamp(cmd.td_y, 0.0, 3.0)
-        a_filt = _clamp(cmd.deriv_filter_a, 0.05, 1.0)
-        b_wt = _clamp(cmd.prop_weight_b, 0.0, 1.0)
-        tilt_lim = _clamp(cmd.tilt_limit_deg, 1.0, 15.0)
-        ff_gain = _clamp(cmd.ff_gain, 0.0, 1.5)
+        # Clamp all controller tuning inputs safely (NaN/Inf-proof)
+        kp_x = _safe_finite(cmd.kp_x, 0.13, 0.005, 1.0)
+        ti_x = 0.0 if (math.isfinite(cmd.ti_x) and cmd.ti_x <= 0.0) else _safe_finite(cmd.ti_x, 45.0, 1.0, 200.0)
+        td_x = _safe_finite(cmd.td_x, 0.48, 0.0, 3.0)
+        kp_y = _safe_finite(cmd.kp_y, 0.13, 0.005, 1.0)
+        ti_y = 0.0 if (math.isfinite(cmd.ti_y) and cmd.ti_y <= 0.0) else _safe_finite(cmd.ti_y, 45.0, 1.0, 200.0)
+        td_y = _safe_finite(cmd.td_y, 0.48, 0.0, 3.0)
+        a_filt = _safe_finite(cmd.deriv_filter_a, 0.10, 0.05, 1.0)
+        b_wt = _safe_finite(cmd.prop_weight_b, 1.0, 0.0, 1.0)
+        tilt_lim = _safe_finite(cmd.tilt_limit_deg, 15.0, 1.0, 15.0)
+        ff_gain = _safe_finite(cmd.ff_gain, 1.0, 0.0, 1.5)
 
         ramp_step = MAX_RAMP_DEG_PER_S * dt
         pid_out_x = 0.0
@@ -329,6 +382,7 @@ class MockBallPlatePLC:
         ff_out_y = 0.0
         pid_state = 0
         dweight_used = 0.0
+        valid_active_mode = cmd.mode in (1, 2, 3)
 
         if self._fault_code != 0:
             sys_state = self._fault_code
@@ -338,12 +392,13 @@ class MockBallPlatePLC:
             self._tilt_cmd_y = _slew_toward(self._tilt_cmd_y, 0.0, ramp_step)
             self._sp_x = 0.0
             self._sp_y = 0.0
-        elif just_reset or cmd.fault_reset or (not cmd.enable) or cmd.mode == 0:
+        elif just_reset or cmd.fault_reset or (not cmd.enable) or (not valid_active_mode):
             sys_state = STATE_IDLE
             self._pid_x.reset()
             self._pid_y.reset()
             self._prev_mode = 0
             self._homing_active = False
+            self._sp_ramp_active = False
             self._tilt_cmd_x = _slew_toward(self._tilt_cmd_x, 0.0, ramp_step)
             self._tilt_cmd_y = _slew_toward(self._tilt_cmd_y, 0.0, ramp_step)
             self._sp_x = 0.0
@@ -355,10 +410,10 @@ class MockBallPlatePLC:
             self._sp_x, self._sp_y = spx, spy
             pid_state = 3  # Automatic
             pid_out_x = self._pid_x.step(
-                spx, sensor.ball_x_mm, kp_x, ti_x, td_x, a_filt, b_wt, dweight_used, tilt_lim, dt
+                spx, safe_bx, kp_x, ti_x, td_x, a_filt, b_wt, dweight_used, tilt_lim, dt
             )
             pid_out_y = self._pid_y.step(
-                spy, sensor.ball_y_mm, kp_y, ti_y, td_y, a_filt, b_wt, dweight_used, tilt_lim, dt
+                spy, safe_by, kp_y, ti_y, td_y, a_filt, b_wt, dweight_used, tilt_lim, dt
             )
             if cmd.feedforward_enable:
                 ff_out_x = ff_gain * ax_ff / K_PLANT_MM_S2_PER_DEG
@@ -367,12 +422,10 @@ class MockBallPlatePLC:
             self._tilt_cmd_y = _clamp(pid_out_y + ff_out_y, -tilt_lim, tilt_lim)
 
         servo_cmd_x, servo_cmd_y = inverse_kinematics(self._tilt_cmd_x, self._tilt_cmd_y, self.geom)
-        act_tx, act_ty = forward_kinematics(
-            sensor.servo_actual_x_deg, sensor.servo_actual_y_deg, self.geom
-        )
+        act_tx, act_ty = forward_kinematics(safe_sx, safe_sy, self.geom)
 
-        err_x = self._sp_x - sensor.ball_x_mm
-        err_y = self._sp_y - sensor.ball_y_mm
+        err_x = self._sp_x - safe_bx
+        err_y = self._sp_y - safe_by
 
         act = ActuatorData(
             plate_tilt_cmd_x_deg=self._tilt_cmd_x,

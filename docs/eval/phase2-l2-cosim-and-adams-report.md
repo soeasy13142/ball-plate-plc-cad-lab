@@ -67,7 +67,14 @@
 
 ---
 
-## 5. 全量自动化回归汇总
+## 5. 终审加固与全量自动化回归汇总
 
-- 子项目测试套件（`pytest -c projects/ball-plate/pytest.ini`）：涵盖契约、R-S-S 961 点运动学、196 B `DB100` 编解码、5 ms RK4 物理内核、离线 `TC-01..TC-06`、`Snap7PLCClient` 分区写隔离、`CoSimEngine`、`AsyncSolidWorksDriver`、FastAPI 边界拒绝与 ADAMS CSV 对比标定。
+- **独立全分支评审加固（Critical #1–#5 & Important #6–#12）**：
+  - `POST /api/export-csv` 严格限制为配置目录内单段 `.csv` 文件名（拒绝绝对路径、路径穿越与非 `.csv` 后缀）；
+  - `FB_TrajectoryGen.scl` & `bridge/mock_plc.py` 补齐 `CIRCLE/SQUARE → SETPOINT` 反向回零无扰切换（消除 `DWeighting 1→0` 时的单拍微分冲击）；
+  - `FB_SafetyFSM.scl` & `bridge/mock_plc.py` 取消 `SimResetPulse` 无条件清故障（杜绝绕过 `±150 mm` 迟滞复位窗），并为全部传感器与轨迹输入补齐 `NaN/Inf` 有限值拦截；
+  - `Cyclic_20ms.scl` 严格限定有效运行模式 `Mode ∈ [1..3]`、脉冲化 `ModeActivate` 上升沿并将前馈门控绑定至 `PidState = 3 AND NOT PidErr`；
+  - `bridge/engine.py`、`bridge/sw_driver.py` 与 `bridge/web/app.js` 补齐服务端脉冲自动清除、失败重建不触发死区跳过、锁保护与前端非数字校验。
+  - **同步提示**：上述 4 份加固后的 `.scl` 源码（`plc/src/{FB_SafetyFSM,FB_TrajectoryGen,FB_Kinematics,Cyclic_20ms}.scl`）已在闭源测试孪生体中全量通过单测回归；由于终审阶段 TIA Portal 已按单 IDE 互斥规则关闭，下一次打开 TIA 工程时只需重新同步该 4 块源码并重新导出 `BallPlate_S7_1500.zap21` 即可将防呆加固写入二进制归档。
+- 子项目测试套件（`pytest -c projects/ball-plate/pytest.ini`）：涵盖契约、R-S-S 961 点运动学、196 B `DB100` 编解码、5 ms RK4 物理内核、离线 `TC-01..TC-06`、终审 Critical #1–#5 与 Important #11 专项回归、`Snap7PLCClient` 分区写隔离、`CoSimEngine`、`AsyncSolidWorksDriver`、FastAPI 边界拒绝与 ADAMS CSV 对比标定。
 - 根仓库既有五层电梯项目（`pytest tests/`）：**23/23 保持全绿**，零侵入、零回归。

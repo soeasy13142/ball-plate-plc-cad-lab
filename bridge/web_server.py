@@ -105,7 +105,9 @@ def create_app(
     engine: CoSimEngine,
     auto_start_engine: bool = True,
     sw_driver: Any | None = None,
+    export_dir: Path = DEFAULT_EXPORT_DIR,
 ) -> FastAPI:
+    resolved_export_dir = Path(export_dir).resolve()
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         if sw_driver is not None:
@@ -165,7 +167,6 @@ def create_app(
         patch = {k: v for k, v in req.model_dump().items() if v is not None}
         if not patch:
             return engine.get_state()
-        patch["tuning_apply_pulse"] = True
         try:
             engine.send_cmd(patch)
         except ValueError as exc:
@@ -182,16 +183,15 @@ def create_app(
         if req.sim_reset is not None:
             patch["sim_reset_pulse"] = req.sim_reset
         if patch:
-            engine.send_cmd(patch)
+            engine.send_cmd(patch, auto_clear_ticks=3)
         return engine.get_state()
 
     @app.post("/api/disturbance")
     async def post_disturbance(req: DisturbanceRequest) -> dict[str, Any]:
-        cur = engine.get_state()["non_idealities"]
         if req.noise_enabled is not None or req.bias_enabled is not None:
             engine.set_non_idealities(
-                noise_enabled=cur["noise_enabled"] if req.noise_enabled is None else req.noise_enabled,
-                bias_enabled=cur["bias_enabled"] if req.bias_enabled is None else req.bias_enabled,
+                noise_enabled=req.noise_enabled,
+                bias_enabled=req.bias_enabled,
             )
         if req.dvx_mm_s is not None or req.dvy_mm_s is not None:
             engine.inject_disturbance(req.dvx_mm_s or 0.0, req.dvy_mm_s or 0.0)
@@ -200,9 +200,23 @@ def create_app(
     @app.post("/api/export-csv")
     async def post_export_csv(req: ExportCsvRequest | None = None) -> dict[str, Any]:
         fname = req.filename if (req and req.filename) else f"web_trace_{int(time.time())}.csv"
-        target = Path(fname)
-        if not target.is_absolute():
-            target = DEFAULT_EXPORT_DIR / target.name
+        raw_path = Path(fname)
+        # Critical #1: strictly allow single-segment .csv basenames inside resolved_export_dir
+        if (
+            raw_path.is_absolute()
+            or "/" in fname
+            or "\\" in fname
+            or ".." in fname
+            or raw_path.name != fname
+            or raw_path.suffix.lower() != ".csv"
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="filename must be a simple .csv basename without directory separators",
+            )
+        target = (resolved_export_dir / raw_path.name).resolve()
+        if not target.is_relative_to(resolved_export_dir):
+            raise HTTPException(status_code=400, detail="filename escapes export directory")
         out = engine.export_trace_csv(target)
         return {"path": str(out), "samples": engine.get_state()["trace_len"]}
 
