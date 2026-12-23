@@ -27,19 +27,21 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from sw_common import close_all_docs, com_get, connect_sw, save_silent
 
-# Part list and PBR material presets (RGBA, metallic, roughness) for Three.js viewer
-PART_MATERIALS: dict[str, tuple[list[float], float, float]] = {
-    "BasePlate": ([0.18, 0.21, 0.26, 1.0], 0.45, 0.55),
-    "CenterPillar": ([0.62, 0.66, 0.72, 1.0], 0.75, 0.30),
-    "UJ_LowerYoke": ([0.35, 0.42, 0.52, 1.0], 0.75, 0.32),
-    "UJ_CrossSpider": ([0.85, 0.55, 0.15, 1.0], 0.85, 0.25),
-    "UJ_UpperYoke": ([0.35, 0.42, 0.52, 1.0], 0.75, 0.32),
-    "BalancePlate": ([0.74, 0.78, 0.84, 1.0], 0.65, 0.35),
-    "SteelBall": ([0.88, 0.22, 0.18, 1.0], 0.85, 0.18),
-    "ServoBracket": ([0.28, 0.31, 0.36, 1.0], 0.50, 0.50),
-    "ServoBody": ([0.12, 0.14, 0.18, 1.0], 0.35, 0.60),
-    "ServoCrank": ([0.14, 0.48, 0.82, 1.0], 0.65, 0.32),
-    "TieRod": ([0.82, 0.84, 0.88, 1.0], 0.85, 0.22),
+# Part list: (RGBA, metallic, roughness, exact part-local bbox_min_mm from build_parts.py)
+# Shifting each STL so pos.min(axis=0) == bbox_min_mm/1000 guarantees exact part-origin
+# alignment even when SolidWorks STL export translates geometry into the positive octant.
+PART_MATERIALS: dict[str, tuple[list[float], float, float, tuple[float, float, float]]] = {
+    "BasePlate": ([0.18, 0.21, 0.26, 1.0], 0.45, 0.55, (-210.0, 0.0, -210.0)),
+    "CenterPillar": ([0.62, 0.66, 0.72, 1.0], 0.75, 0.30, (-34.0, 15.0, -34.0)),
+    "UJ_LowerYoke": ([0.35, 0.42, 0.52, 1.0], 0.75, 0.32, (-21.0, -22.0, -18.0)),
+    "UJ_CrossSpider": ([0.85, 0.55, 0.15, 1.0], 0.85, 0.25, (-16.0, -6.0, -16.0)),
+    "UJ_UpperYoke": ([0.35, 0.42, 0.52, 1.0], 0.75, 0.32, (-22.0, -6.5, -22.0)),
+    "BalancePlate": ([0.74, 0.78, 0.84, 1.0], 0.65, 0.35, (-208.0, 6.2, -208.0)),
+    "SteelBall": ([0.88, 0.22, 0.18, 1.0], 0.85, 0.18, (-12.5, -12.5, -12.5)),
+    "ServoBracket": ([0.28, 0.31, 0.36, 1.0], 0.50, 0.50, (-26.0, -65.0, -62.0)),
+    "ServoBody": ([0.12, 0.14, 0.18, 1.0], 0.35, 0.60, (-20.0, -20.0, -56.0)),
+    "ServoCrank": ([0.14, 0.48, 0.82, 1.0], 0.65, 0.32, (-10.0, -7.0, -14.0)),
+    "TieRod": ([0.82, 0.84, 0.88, 1.0], 0.85, 0.22, (-5.5, -5.5, -5.5)),
 }
 
 
@@ -92,11 +94,22 @@ def _read_stl_triangles_m(stl_path: Path, unit_scale_to_m: float = 0.001) -> tup
     return pos, nrm
 
 
-def stl_to_glb(stl_path: Path, glb_path: Path, rgba: list[float], metallic: float, roughness: float) -> int:
+def stl_to_glb(
+    stl_path: Path,
+    glb_path: Path,
+    rgba: list[float],
+    metallic: float,
+    roughness: float,
+    target_bbox_min_mm: tuple[float, float, float] | None = None,
+) -> int:
     """Convert an STL mesh (SolidWorks mm output) into a self-contained glTF 2.0 .glb (meters)."""
     pos, nrm = _read_stl_triangles_m(stl_path, unit_scale_to_m=0.001)
     if len(pos) == 0:
         raise RuntimeError(f"Empty STL mesh: {stl_path}")
+    if target_bbox_min_mm is not None:
+        cur_min = pos.min(axis=0)
+        tgt_min = np.array(target_bbox_min_mm, dtype="<f4") * np.float32(0.001)
+        pos = (pos + (tgt_min - cur_min)).astype("<f4")
 
     pos_bytes = pos.tobytes()
     nrm_bytes = nrm.tobytes()
@@ -176,7 +189,7 @@ def export_all_meshes(sw: Any) -> dict[str, Any]:
         pass
 
     summary: dict[str, Any] = {}
-    for name, (rgba, metallic, roughness) in PART_MATERIALS.items():
+    for name, (rgba, metallic, roughness, bbox_min_mm) in PART_MATERIALS.items():
         part_path = MODELS_DIR / f"{name}.SLDPRT"
         if not part_path.exists():
             raise FileNotFoundError(f"Missing part: {part_path}")
@@ -189,7 +202,7 @@ def export_all_meshes(sw: Any) -> dict[str, Any]:
         sw.CloseDoc(title)
         if err != 0 or not stl_path.exists():
             raise RuntimeError(f"STL export failed for {name}: err={err}")
-        tris = stl_to_glb(stl_path, glb_path, rgba, metallic, roughness)
+        tris = stl_to_glb(stl_path, glb_path, rgba, metallic, roughness, bbox_min_mm)
         summary[name] = {
             "stl_bytes": stl_path.stat().st_size,
             "glb_bytes": glb_path.stat().st_size,
@@ -216,7 +229,23 @@ def export_all_meshes(sw: Any) -> dict[str, Any]:
     return summary
 
 
+def repack_existing_stls() -> dict[str, Any]:
+    """Repack existing STL exports into origin-aligned PBR .glb files without launching SolidWorks."""
+    summary: dict[str, Any] = {}
+    for name, (rgba, metallic, roughness, bbox_min_mm) in PART_MATERIALS.items():
+        stl_path = EXPORTS_DIR / f"{name}.STL"
+        glb_path = EXPORTS_DIR / f"{name}.glb"
+        if not stl_path.exists():
+            raise FileNotFoundError(f"Missing STL: {stl_path}")
+        tris = stl_to_glb(stl_path, glb_path, rgba, metallic, roughness, bbox_min_mm)
+        summary[name] = {"glb_bytes": glb_path.stat().st_size, "triangles": tris}
+    return summary
+
+
 def main() -> None:
+    if "--repack-only" in sys.argv:
+        print(json.dumps(repack_existing_stls(), indent=2, ensure_ascii=False))
+        return
     pythoncom.CoInitialize()
     sw = connect_sw(visible=True)
     try:

@@ -194,7 +194,7 @@ export class BallPlate3DViewer {
 
       const rect = this.container.getBoundingClientRect();
       const camera = new THREE.PerspectiveCamera(42, Math.max(1, rect.width) / Math.max(1, rect.height), 0.01, 10);
-      camera.position.set(0.42, 0.42, 0.48);
+      camera.position.set(0.56, 0.48, 0.60);
 
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));

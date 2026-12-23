@@ -1,0 +1,76 @@
+{
+  "backend": "plcsim",
+  "host": "192.168.0.1",
+  "sw_enabled": true,
+  "TC-01": {
+    "mp_x_pct": 0.987,
+    "mp_y_pct": 0.981,
+    "ts_x_s": 1.62,
+    "ts_y_s": 1.62,
+    "ess_x_mm": 0.7738,
+    "ess_y_mm": 0.5774,
+    "pid_state_x": 3,
+    "pid_state_y": 3,
+    "pid_error_bits_x": 0,
+    "pid_error_bits_y": 0
+  },
+  "TC-02": {
+    "ff_off": {
+      "track_rmse_mm": 2.6349,
+      "contour_rmse_mm": 2.5465,
+      "max_err_mm": 3.0279
+    },
+    "ff_on": {
+      "track_rmse_mm": 0.7793,
+      "contour_rmse_mm": 0.4196,
+      "max_err_mm": 1.738
+    }
+  },
+  "TC-03": {
+    "corner_overshoot_mm": 7.2164,
+    "mid_edge_track_err_mm": 0.8366,
+    "mid_edge_contour_err_mm": 0.6203
+  },
+  "TC-04": {
+    "peak_x_mm": 24.635,
+    "recovery_s": 1.08,
+    "final_x_mm": -0.204,
+    "no_ball_off": true
+  },
+  "TC-05": {
+    "mp_pct_by_preset": {
+      "underdamped": 32.3,
+      "nominal": 1.009,
+      "overdamped": 0.867
+    },
+    "max_switch_bump_deg": 0.0,
+    "pid_error_bits_or": 0
+  },
+  "TC-06": {
+    "ball_off_latched_90": true,
+    "ball_off_leveled_deg": 0.0,
+    "premature_reset_blocked": true,
+    "ball_off_recovered_idle": true,
+    "estop_latched_99": true,
+    "estop_leveled_deg": 0.0,
+    "estop_recovered_idle": true
+  },
+  "s7_rtt": {
+    "samples": 200,
+    "rtt_mean_ms": 0.209,
+    "rtt_p95_ms": 0.338,
+    "rtt_max_ms": 0.52
+  },
+  "sw_driver": {
+    "enabled": true,
+    "attached": true,
+    "frames_rendered": 1309,
+    "frames_dropped": 1620,
+    "idle_skipped": 851,
+    "clamped_count": 0,
+    "mean_ms": 64.67,
+    "p95_ms": 78.36,
+    "fps": 15.46,
+    "last_error": null
+  }
+}
